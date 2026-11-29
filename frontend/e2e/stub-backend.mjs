@@ -52,9 +52,7 @@ function json(res, status, body) {
 
 // Score 2: a real PDF with a long table of contents, to check the reader
 // layout keeps the viewer on screen however many sections there are.
-const REAL_PDF = readFileSync(
-	new URL('../../backend/tests/data/real_score.pdf', import.meta.url)
-);
+const REAL_PDF = readFileSync(new URL('../../backend/tests/data/real_score.pdf', import.meta.url));
 const LONG_TOC = {
 	status: 'ready',
 	sections: Array.from({ length: 40 }, (_, i) => ({
