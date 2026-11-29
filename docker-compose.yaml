@@ -75,7 +75,7 @@ services:
     logging: *logging
     build:
       context: .
-      dockerfile: Dockerfile.frontend-svelte
+      dockerfile: Dockerfile.frontend
       target: prod
     # No published port: Caddy reaches it on the compose network, and the dev
     # override publishes 3000 for local work. No env_file either: the web
