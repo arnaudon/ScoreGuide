@@ -1,5 +1,6 @@
 """Tests for the agent module."""
 
+import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -27,7 +28,16 @@ async def test_get_score_info():
     scores = Scores(scores=[Score(title="test", composer="test")])
     ctx.deps = agent.Deps(user=User(username="test"), scores=scores)
     result = await agent.get_score_info(ctx)
-    assert result == f"The scores infos are {scores.model_dump_json()}."
+    assert result.startswith("The user's library: ")
+    view = json.loads(result.removeprefix("The user's library: "))
+    assert view[0]["title"] == "test" and "long_description" not in view[0]
+    assert "pdf_path" not in view[0]
+
+
+def test_a_collection_says_what_it_is():
+    book = Score(id=22, title="Piano Sonatas Book 2", composer="Haydn", collection=True)
+    assert agent.score_view(book)["collection"].startswith("yes: a book of several works")
+    assert agent.score_view(Score(title="x", composer="y"))["collection"] is False
 
 
 @pytest.mark.parametrize(
@@ -55,7 +65,7 @@ async def test_get_random_score_by_composer_found():
     score = Score(title="test", composer="Bach")
     ctx.deps = agent.Deps(user=User(username="test"), scores=Scores(scores=[score]))
     result = await agent.get_random_score_by_composer(ctx, agent.Filter(composer="Bach"))
-    assert result == score.model_dump_json()
+    assert json.loads(result)[0]["title"] == "test"
 
 
 @pytest.mark.asyncio
@@ -79,7 +89,9 @@ async def test_get_easiest_score_by_composer_found():
         user=User(username="test"), scores=Scores(scores=[score_easy, score_hard])
     )
     result = await agent.get_easiest_score_by_composer(ctx, agent.Filter(composer="Bach"))
-    assert result == score_easy.model_dump_json()
+    assert result.startswith("The easiest of this composer's 2 score(s) in the library; ")
+    assert "its own difficulty is easy" in result
+    assert json.loads(result.split(": ", 1)[1])[0]["title"] == "Easy"
 
 
 @pytest.mark.asyncio
@@ -464,3 +476,21 @@ def test_a_description_with_only_headings_is_asked_again():
         agent._plain_line_breaks(_completion("## History"))
     with pytest.raises(ModelRetry, match="long_description_fr"):
         agent._plain_line_breaks(_completion("## History\nText.", "## Histoire"))
+
+
+def test_an_answer_without_a_score_is_sent_back_once():
+    """ "Voici une pièce…" with nothing attached: the model is asked to attach it."""
+    from pydantic_ai import ModelRetry
+
+    library = Scores(scores=[Score(id=7, title="Gymnopédie No. 1", composer="Erik Satie")])
+    ctx = MagicMock(deps=agent.Deps(user=User(username="a"), scores=library), retry=0)
+    with pytest.raises(ModelRetry):
+        agent._attach_scores(ctx, Response(response="Voici une pièce moderne."))
+    ctx.retry = 1  # not suggesting anything after all: accepted
+    assert agent._attach_scores(ctx, Response(response="Rien.")).response == "Rien."
+    ctx.retry = 0
+    named = Response(response="Try Gymnopédie No. 1 by Satie.")  # found by its title
+    assert agent._attach_scores(ctx, named) is named
+    assert agent._attach_scores(ctx, Response(response="x", score_id=7)).score_id == 7
+    empty = MagicMock(deps=agent.Deps(user=User(username="a"), scores=Scores(scores=[])), retry=0)
+    assert agent._attach_scores(empty, Response(response="Your library is empty.")).response

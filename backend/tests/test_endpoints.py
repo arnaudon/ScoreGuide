@@ -13,7 +13,7 @@ from sqlmodel import select
 from app import agent, main, plans
 from app.rate_limit import limiter
 from shared.responses import FullResponse, ImslpFullResponse, ImslpResponse, Response
-from shared.scores import DESCRIPTION_MAX, Score, ScoreSection
+from shared.scores import DESCRIPTION_MAX, Score, Scores, ScoreSection
 from shared.settings import Setting
 from shared.usage import AIUsage
 from shared.user import User
@@ -262,6 +262,37 @@ def test_run_token_limit_is_what_the_account_has_left(
     client.post("/agent", json=body)
     assert limits[-1] == 5000  # admins: the per-run cap only
     assert agent._usage_limits().total_tokens_limit == 5000
+
+
+def test_main_agent_gets_the_contents_of_its_own_collections(
+    client: TestClient, session, test_user: User, monkeypatch: pytest.MonkeyPatch
+):
+    """A collection's table of contents goes to the agent; someone else's doesn't."""
+    mine = Score(title="Sinfonias", composer="Bach", collection=True, user_id=test_user.id)
+    single = Score(title="Air", composer="Bach", user_id=test_user.id)
+    other = User(username="other_owner", email="o@example.com", password="x")
+    session.add_all([mine, single, other])
+    session.commit()
+    theirs = Score(title="Book", composer="Haydn", collection=True, user_id=other.id)
+    session.add(theirs)
+    session.commit()
+    for score in (mine, theirs, single):
+        session.add(ScoreSection(score_id=score.id, position=0, title="Sinfonia <1>", page=1))
+    session.commit()
+    for score in (mine, theirs, single):
+        session.refresh(score)  # committed objects dump empty until reloaded
+    seen = []
+
+    async def fake_run_agent(_prompt, deps, message_history=None, model=None, usage=None):
+        seen.append(deps.contents)
+        return FullResponse(response=Response(response="x"), message_history=[])
+
+    monkeypatch.setattr(main, "run_agent", fake_run_agent)
+    deps = Scores(scores=[mine, single, theirs]).model_dump_json()
+    assert client.post("/agent", json={"prompt": "p", "deps": deps}).status_code == 200
+    assert seen == [{mine.id: ["p. 1: Sinfonia 1"]}]
+    client.post("/agent", json={"prompt": "p", "deps": '{"scores": []}'})
+    assert seen[-1] == {}
 
 
 def test_agent_input_caps(client: TestClient, monkeypatch: pytest.MonkeyPatch):
