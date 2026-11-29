@@ -15,10 +15,12 @@
 	let submitting = $state(false);
 </script>
 
-<div class="flex h-full items-center justify-center pt-10 pb-4">
-	<div class="bg-card text-card-foreground shadow-card w-full max-w-md rounded-lg border p-6">
+<div class="flex h-full items-center justify-center px-3 pt-6 pb-2 sm:pt-10">
+	<div
+		class="bg-card text-card-foreground shadow-card w-full max-w-md rounded-lg border p-5 sm:p-6"
+	>
 		<div class="mb-4 text-center">
-			<img src="/logo.png" alt="ScoreGuide Logo" class="mx-auto mb-2 h-16 w-auto" />
+			<img src="/logo.png" alt="ScoreGuide Logo" class="mx-auto mb-1 h-12 w-auto" />
 			<h1 class="text-fancy-title text-3xl font-bold">ScoreGuide</h1>
 			<p class="text-muted-foreground mt-2">
 				{m.login_description()}
@@ -30,7 +32,7 @@
 			<form
 				method="POST"
 				action="?/demo"
-				class="border-primary/30 bg-primary/5 mb-6 rounded-lg border p-4"
+				class="border-primary/30 bg-primary/5 mb-4 rounded-lg border p-3"
 				use:enhance
 			>
 				<Button type="submit" size="lg" class="w-full text-base">

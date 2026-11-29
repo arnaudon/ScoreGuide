@@ -143,12 +143,33 @@
 				<input type="hidden" name="id" value={score.id} />
 			</form>
 
-			<div class="border-border flex flex-col gap-2 border-t pt-4">
+			<div class="border-border flex flex-col gap-3 border-t pt-3">
 				{#if recompleteError}
 					<p role="alert" class="text-destructive text-sm font-medium">{recompleteError}</p>
 				{/if}
 				{#if deleteError}
 					<p role="alert" class="text-destructive text-sm font-medium">{deleteError}</p>
+				{/if}
+				<!-- The AI rerun next to its effort, the other actions on their own row. -->
+				{#if !page.data.isDemo}
+					<div class="flex flex-wrap items-start justify-end gap-2">
+						<div
+							class="text-muted-foreground mr-auto flex min-w-0 flex-col gap-1 text-xs sm:max-w-[60%]"
+						>
+							<AiEffortSelect id="recomplete-effort" form="recomplete-form" {user} />
+							{#if aiLeft}<span>{aiLeft}</span>{/if}
+						</div>
+						<Button
+							type="submit"
+							form="recomplete-form"
+							variant="outline"
+							disabled={busy || !aiPossible}
+							title={aiLeft}
+						>
+							<SparklesIcon />{busy ? m.running_agent() : m.rerun_complete_agent()}
+							<AiBadge class="ml-1" />
+						</Button>
+					</div>
 				{/if}
 				<div class="flex flex-wrap items-center gap-2">
 					{#if !page.data.isDemo}
@@ -167,16 +188,6 @@
 					<span class="flex-1"></span>
 					{#if !page.data.isDemo}
 						<Button
-							type="submit"
-							form="recomplete-form"
-							variant="outline"
-							disabled={busy || !aiPossible}
-							title={aiLeft}
-						>
-							<SparklesIcon />{busy ? m.running_agent() : m.rerun_complete_agent()}
-							<AiBadge class="ml-1" />
-						</Button>
-						<Button
 							variant="outline"
 							onclick={() => {
 								open = false;
@@ -192,14 +203,6 @@
 						</Button>
 					{/if}
 				</div>
-				{#if !page.data.isDemo}
-					<div
-						class="text-muted-foreground flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs"
-					>
-						<AiEffortSelect id="recomplete-effort" form="recomplete-form" {user} />
-						{#if aiLeft}<span>{aiLeft}</span>{/if}
-					</div>
-				{/if}
 			</div>
 		{/if}
 	</Dialog.Content>
