@@ -78,8 +78,8 @@
 			disabled={!canNavigate}
 			aria-current={section.id === activeId ? 'true' : undefined}
 			class={[
-				'hover:bg-accent focus-visible:ring-ring aria-[current]:border-primary aria-[current]:bg-accent flex w-full flex-col gap-1 rounded-md border text-left transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60',
-				movement ? 'p-1.5' : 'p-2'
+				'hover:bg-accent focus-visible:ring-ring aria-[current]:border-primary aria-[current]:bg-accent flex w-full flex-col gap-1 rounded-md border border-transparent text-left transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60',
+				movement ? 'px-2 py-1' : 'px-2 py-1.5'
 			]}
 		>
 			<span class="flex items-baseline justify-between gap-2">
@@ -104,13 +104,13 @@
 	{/snippet}
 
 	{#if toc.sections.length}
-		<ol class="flex flex-col gap-2">
+		<ol class="flex flex-col gap-0.5">
 			{#each groups as group (group.section.id)}
 				<li>
 					{@render entry(group.section, false)}
 					{#if group.movements.length}
 						<ol
-							class="border-border mt-1 ml-3 flex flex-col gap-1 border-l pl-2"
+							class="border-border mt-0.5 ml-3 flex flex-col gap-0.5 border-l pl-1.5"
 							aria-label={m.toc_movements({ title: group.section.title })}
 						>
 							{#each group.movements as section (section.id)}

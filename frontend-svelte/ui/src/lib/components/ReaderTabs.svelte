@@ -26,6 +26,9 @@
 	const KEY = 'reader.tabs';
 	let tabs: ReaderTab[] = $state([]);
 	let loaded = $state(false);
+	// Until the saved tabs are read, show the current score's tab so the row
+	// (which also names the score) doesn't appear empty, then jump.
+	let shown = $derived(loaded ? tabs : current ? [current] : []);
 
 	onMount(() => {
 		try {
@@ -73,14 +76,14 @@
 	}
 </script>
 
-{#if tabs.length}
+{#if shown.length}
 	<!-- Like browser tabs: each takes up to 14rem and they shrink together as
 	     more open (the active one stays readable); scrolls only past that. -->
 	<nav
 		aria-label={m.reader_tabs()}
 		class="-mx-1 flex w-full min-w-0 items-end gap-0.5 overflow-x-auto px-1"
 	>
-		{#each tabs as tab (tab.id)}
+		{#each shown as tab (tab.id)}
 			{@const active = tab.id === currentId}
 			<div
 				class={[
@@ -95,10 +98,10 @@
 					href={resolve('/reader/[id]', { id: String(tab.id) })}
 					aria-current={active ? 'page' : undefined}
 					title={`${tab.title} — ${tab.composer}`}
-					class="min-w-0 flex-1 truncate py-1.5 pr-1 pl-2.5"
+					class="min-w-0 flex-1 truncate py-2 pr-1 pl-2.5"
 				>
 					<span class={active ? 'font-semibold' : ''}>{tab.title}</span>
-					{#if tabs.length <= 3}
+					{#if shown.length <= 3}
 						<span class="text-muted-foreground hidden sm:inline">· {tab.composer}</span>
 					{/if}
 				</a>
@@ -111,7 +114,7 @@
 						'hover:bg-muted mr-1 inline-flex size-6 shrink-0 items-center justify-center rounded-sm',
 						// Narrow inactive tabs show their close button on hover, like a browser.
 						!active &&
-							tabs.length > 4 &&
+							shown.length > 4 &&
 							'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
 					]}
 				>

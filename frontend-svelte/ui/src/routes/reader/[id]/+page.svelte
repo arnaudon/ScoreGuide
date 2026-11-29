@@ -9,6 +9,7 @@
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Maximize from '@lucide/svelte/icons/maximize';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import ScoreDetailsDialog from '#lib/components/ScoreDetailsDialog.svelte';
 	import EditScoreDialog from '#lib/components/EditScoreDialog.svelte';
 	import ScoreContents from '#lib/components/ScoreContents.svelte';
@@ -23,7 +24,7 @@
 	let { data, form }: PageProps = $props();
 
 	const pill =
-		'text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none';
+		'text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2 text-sm xl:px-3 font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none';
 	let sheetOpen = $state(false);
 	// Larger screens: a foldable side panel next to the score. It starts
 	// open only when there is something to navigate (2+ sections) and the
@@ -98,29 +99,32 @@
 
 <!-- Sized to the viewport (minus the layout's padding) so the viewer always
      fits on screen and a long contents list scrolls inside its own panel
-     instead of stretching the page. -->
+     instead of stretching the page. The tabs and the toolbar share one row,
+     so the score gets nearly all of the screen. -->
 <div
-	class="flex h-[calc(100dvh-5rem)] min-h-[28rem] w-full flex-col gap-4 p-1 sm:p-2 lg:h-[calc(100dvh-8rem)]"
+	class="flex h-[calc(100dvh-1rem)] min-h-[28rem] w-full flex-col gap-1.5 sm:h-[calc(100dvh-1.5rem)]"
 >
-	<ReaderTabs
-		currentId={Number(appPage.params.id)}
-		current={data.score?.id
-			? { id: data.score.id, title: data.score.title ?? '', composer: data.score.composer ?? '' }
-			: null}
-	/>
-	{#if data.score}
-		<header class="flex items-center justify-between gap-3">
-			<div class="min-w-0">
-				<h1 class="text-fancy-title text-foreground truncate text-xl font-bold sm:text-2xl">
-					{data.score.title}
-				</h1>
-				<p class="text-muted-foreground truncate text-sm">{data.score.composer}</p>
-			</div>
-			<!-- One compact pill: icons everywhere, labels from sm up. -->
+	<div class="flex min-w-0 items-end gap-2">
+		<!-- Mobile: opens the app menu (the layout leaves it to the reader). -->
+		<Sidebar.Trigger class="shrink-0 self-center md:hidden" />
+		<div class="min-w-0 flex-1">
+			<ReaderTabs
+				currentId={Number(appPage.params.id)}
+				current={data.score?.id
+					? {
+							id: data.score.id,
+							title: data.score.title ?? '',
+							composer: data.score.composer ?? ''
+						}
+					: null}
+			/>
+		</div>
+		{#if data.score}
+			<!-- One compact pill: icons, labels on wide screens. -->
 			<div
 				role="toolbar"
 				aria-label={data.score.title}
-				class="bg-card shadow-card flex shrink-0 items-center gap-0.5 rounded-full border p-1"
+				class="bg-card shadow-card mb-0.5 flex shrink-0 items-center gap-0.5 self-center rounded-full border p-0.5"
 			>
 				<button
 					type="button"
@@ -131,10 +135,10 @@
 					title={m.toc_contents()}
 				>
 					<ListIcon class="size-4" />
-					<span class="hidden sm:inline">{m.toc_contents()}</span>
+					<span class="hidden xl:inline">{m.toc_contents()}</span>
 					{#if data.toc.sections.length}
 						<span
-							class="bg-muted text-muted-foreground rounded-full px-1.5 text-xs leading-5 tabular-nums"
+							class="bg-muted text-muted-foreground hidden rounded-full px-1.5 text-xs leading-5 tabular-nums sm:inline"
 						>
 							{data.toc.sections.length}
 						</span>
@@ -148,7 +152,7 @@
 					title={m.view_details()}
 				>
 					<InfoIcon class="size-4" />
-					<span class="hidden sm:inline">{m.view_details()}</span>
+					<span class="hidden xl:inline">{m.view_details()}</span>
 				</button>
 				{#if !appPage.data.isDemo}
 					<button
@@ -159,7 +163,6 @@
 						title={m.edit_score()}
 					>
 						<PencilIcon class="size-4" />
-						<span class="hidden lg:inline">{m.edit_score()}</span>
 					</button>
 				{/if}
 				<span class="bg-border mx-0.5 h-5 w-px"></span>
@@ -174,15 +177,19 @@
 					<Maximize class="size-4" />
 				</button>
 			</div>
-		</header>
+		{/if}
+	</div>
+	{#if data.score}
+		<!-- The open tab shows the title and composer; this names the page. -->
+		<h1 class="sr-only">{data.score.title}</h1>
 
-		<div class="flex min-h-0 flex-1 gap-3">
+		<div class="flex min-h-0 flex-1 gap-2">
 			{#if tocPanelOpen}
 				<aside
 					aria-label={m.toc_contents()}
-					class="bg-card shadow-card hidden w-64 shrink-0 flex-col gap-2 overflow-y-auto rounded-md border p-3 md:flex lg:w-72"
+					class="bg-card shadow-card hidden w-56 shrink-0 flex-col gap-2 overflow-y-auto rounded-md border p-2 md:flex lg:w-64"
 				>
-					<div class="flex items-center justify-between gap-2">
+					<div class="flex items-center justify-between gap-2 pl-1">
 						<h2 class="text-sm font-semibold">{m.toc_contents()}</h2>
 						<button
 							type="button"
