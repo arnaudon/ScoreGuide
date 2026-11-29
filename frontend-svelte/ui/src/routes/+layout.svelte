@@ -18,6 +18,9 @@
 	import { enhance } from '$app/forms';
 
 	let { children, data } = $props();
+	// The reader gives the score the whole screen: less padding, and it shows
+	// the mobile menu button in its own tab row.
+	let reader = $derived(page.route.id === '/reader/[id]');
 	let resendState = $state<'idle' | 'sent' | 'failed'>('idle');
 	let showCookieBanner = $state(false);
 
@@ -49,13 +52,20 @@
 		<AppSidebar />
 		<!-- min-w-0: a wide table scrolls inside the page instead of pushing it past the screen. -->
 		<Sidebar.Inset class="bg-background text-foreground flex min-w-0 flex-1 flex-col">
-			<main class="w-full min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+			<main
+				class={[
+					'w-full min-w-0 flex-1 overflow-y-auto',
+					reader ? 'p-2 sm:p-3' : 'p-3 sm:p-4 lg:p-6'
+				]}
+			>
 				<!-- Desktop: the icon rail is always shown. Mobile: opens the drawer. -->
-				<Sidebar.Trigger class="mb-4 md:hidden" />
+				{#if !reader}
+					<Sidebar.Trigger class="mb-2 md:hidden" />
+				{/if}
 				{#if data.isDemo}
 					<div
 						role="status"
-						class="bg-muted text-muted-foreground mb-4 flex flex-col gap-2 rounded-md p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+						class="bg-muted text-muted-foreground mb-3 flex flex-col gap-2 rounded-md px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between"
 					>
 						<span>{m.demo_banner()}</span>
 						<!-- Both leave the demo first; "create" opens the sign-up form. -->
@@ -80,7 +90,7 @@
 				{#if data.emailUnverified && !data.isDemo}
 					<div
 						role="status"
-						class="bg-muted text-muted-foreground mb-4 flex flex-col gap-2 rounded-md p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+						class="bg-muted text-muted-foreground mb-3 flex flex-col gap-2 rounded-md px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between"
 					>
 						<span>{resendState === 'sent' ? m.verify_resent() : m.verify_banner()}</span>
 						{#if resendState === 'failed'}
