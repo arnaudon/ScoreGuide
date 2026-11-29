@@ -5,6 +5,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { AdminUser } from '#lib/types.js';
+	import { TOKENS_PER_K } from '#lib/usage.js';
 
 	/** Change a user's plan and their own AI / storage limits (empty: the plan's). */
 	let {
@@ -88,7 +89,8 @@
 						name="ai_allowance"
 						type="number"
 						min="0"
-						value={user.ai_allowance ?? ''}
+						step="any"
+						value={user.ai_allowance == null ? '' : user.ai_allowance / TOKENS_PER_K}
 					/>
 				</div>
 				<div class="space-y-2">
@@ -123,10 +125,10 @@
 						id="grant_tokens"
 						name="tokens"
 						type="number"
-						min="1"
-						step="1"
+						min="0.001"
+						step="any"
 						required
-						placeholder="100000"
+						placeholder="100"
 					/>
 					<Button type="submit" variant="outline">{m.grant_tokens_button()}</Button>
 				</div>

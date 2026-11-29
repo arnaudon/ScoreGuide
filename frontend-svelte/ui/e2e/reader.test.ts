@@ -12,7 +12,26 @@ test.describe('reader page', () => {
 	test('shows the "not found" message for an unknown score id', async ({ page }) => {
 		await login(page);
 		await page.goto('/reader/999');
-		await expect(page.getByRole('heading', { name: /score not found/i })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { name: /not in your library any more/i })
+		).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Go to my scores' })).toBeVisible();
+	});
+
+	test('closing the last tab leaves the reader empty, also on the next visit', async ({ page }) => {
+		await login(page);
+		await page.goto('/reader/1');
+		await expect(page.getByRole('heading', { name: 'Moonlight Sonata' })).toBeVisible();
+		const close = page.getByRole('button', { name: /close moonlight sonata/i });
+		// Before hydration the click is lost: retry.
+		await expect(async () => {
+			await close.click();
+			await expect(page).toHaveURL('/reader', { timeout: 1000 });
+		}).toPass();
+		await expect(page.getByRole('heading', { name: 'No score open' })).toBeVisible();
+		await page.goto('/reader');
+		await expect(page).toHaveURL('/reader');
+		await expect(page.getByRole('heading', { name: 'No score open' })).toBeVisible();
 	});
 
 	test('wires the score viewer to the PDF proxy', async ({ page }) => {

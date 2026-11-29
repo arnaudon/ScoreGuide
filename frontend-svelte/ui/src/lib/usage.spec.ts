@@ -5,6 +5,8 @@ import {
 	aiUsedPercent,
 	canAfford,
 	defaultEffort,
+	effortAllowed,
+	effortMultiple,
 	effortPercent,
 	formatBytes,
 	planLabel,
@@ -85,5 +87,41 @@ describe('AI effort', () => {
 		const unknown = { ...user(5), usage: { ...usage(5), ai_run_estimates: {} } };
 		expect(canAfford(unknown, 'detailed')).toBe(true);
 		expect(aiRemaining(null)).toBe(Infinity);
+	});
+
+	it('keeps to the efforts the plan includes', () => {
+		const free = (extra: Partial<User> = {}) =>
+			user(1000, {
+				usage: { ...usage(1000), ai_efforts: ['quick', 'standard'] },
+				...extra
+			});
+		expect(effortAllowed(free(), 'detailed')).toBe(false);
+		expect(effortAllowed(free(), 'standard')).toBe(true);
+		expect(effortAllowed(free({ role: 'admin' }), 'detailed')).toBe(true);
+		// An older backend sends no list: everything is allowed.
+		expect(effortAllowed(user(1000), 'detailed')).toBe(true);
+		expect(defaultEffort(free({ detailed_descriptions: true }))).toBe('standard');
+	});
+
+	it('says how many quick runs a run costs', () => {
+		expect(effortMultiple(user(1000), 'detailed')).toBe(10);
+		expect(effortMultiple(user(1000), 'standard')).toBe(4);
+		expect(effortMultiple(user(1000), 'quick')).toBeUndefined();
+		const close = { ...user(1000), usage: usage(1000, { quick: 10, standard: 12, detailed: 0 }) };
+		expect(effortMultiple(close, 'standard')).toBeUndefined();
+		expect(effortMultiple(close, 'detailed')).toBeUndefined();
+	});
+});
+
+describe('token units', () => {
+	it('writes counts without a row of zeros', async () => {
+		const { formatTokens, tokensFromK } = await import('./usage.js');
+		expect(formatTokens(200000)).toBe('200k');
+		expect(formatTokens(1500000)).toBe('1.5M');
+		expect(formatTokens(850)).toBe('850');
+		expect(tokensFromK('200')).toBe(200000);
+		expect(tokensFromK(' 2.5 ')).toBe(2500);
+		expect(tokensFromK('')).toBeNull();
+		expect(tokensFromK('abc')).toBeNaN();
 	});
 });
