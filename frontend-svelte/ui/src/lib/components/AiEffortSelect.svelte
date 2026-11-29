@@ -8,7 +8,7 @@
 		defaultEffort,
 		effortAllowed,
 		effortMultiple,
-		effortPercent
+		formatChf
 	} from '#lib/usage.js';
 	import type { Score, User } from '#lib/types.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -63,9 +63,9 @@
 		const notes: string[] = [];
 		const times = effortMultiple(user, effort);
 		if (times !== undefined) notes.push(m.effort_times({ times: String(times) }));
-		const percent = effortPercent(user, effort);
-		if (percent !== undefined)
-			notes.push(m.effort_cost({ percent: percent < 1 ? '<1' : String(Math.round(percent)) }));
+		const estimate = user?.usage?.ai_run_estimates?.[effort];
+		if (estimate && user?.role !== 'admin')
+			notes.push(m.effort_cost({ amount: formatChf(estimate) }));
 		return notes.join(' · ');
 	}
 

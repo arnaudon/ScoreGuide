@@ -5,7 +5,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { AdminUser } from '#lib/types.js';
-	import { TOKENS_PER_K } from '#lib/usage.js';
+	import { MICRO } from '#lib/usage.js';
 
 	/** Change a user's plan and their own AI / storage limits (empty: the plan's). */
 	let {
@@ -83,14 +83,14 @@
 					</select>
 				</div>
 				<div class="space-y-2">
-					<label for="ai_allowance" class="text-sm font-medium">{m.plan_ai_tokens()}</label>
+					<label for="ai_allowance" class="text-sm font-medium">{m.plan_ai_credit()}</label>
 					<Input
 						id="ai_allowance"
 						name="ai_allowance"
 						type="number"
 						min="0"
-						step="any"
-						value={user.ai_allowance == null ? '' : user.ai_allowance / TOKENS_PER_K}
+						step="0.01"
+						value={user.ai_allowance == null ? '' : user.ai_allowance / MICRO}
 					/>
 				</div>
 				<div class="space-y-2">
@@ -123,12 +123,12 @@
 				<div class="flex gap-2">
 					<Input
 						id="grant_tokens"
-						name="tokens"
+						name="amount"
 						type="number"
-						min="0.001"
-						step="any"
+						min="0.01"
+						step="0.01"
 						required
-						placeholder="100"
+						placeholder="5.00"
 					/>
 					<Button type="submit" variant="outline">{m.grant_tokens_button()}</Button>
 				</div>

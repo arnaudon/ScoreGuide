@@ -23,10 +23,11 @@ export function formatBytes(bytes: number): string {
 	return `${mb.toFixed(1)} MB`;
 }
 
-/** "AI: 80% left", or undefined without usage data (demo, logged out). */
+/** "AI credit: CHF 0.08 left", or undefined without usage data (demo, logged out). */
 export function aiLeftLabel(user: Pick<User, 'usage'> | null | undefined): string | undefined {
 	if (!user?.usage) return undefined;
-	return m.ai_left_label({ percent: 100 - aiUsedPercent(user.usage) });
+	const left = Math.max(0, user.usage.ai_allowance - user.usage.ai_used);
+	return m.ai_left_label({ amount: formatChf(left) });
 }
 
 export const planLabel = (plan: string | null | undefined) =>
@@ -38,13 +39,13 @@ export type Effort = (typeof EFFORTS)[number];
 
 type AiUser = Pick<User, 'usage' | 'role' | 'detailed_descriptions'> | null | undefined;
 
-/** Weighted AI tokens the account has left (Infinity when not metered). */
+/** AI credit (µCHF) the account has left (Infinity when not metered). */
 export function aiRemaining(user: AiUser): number {
 	if (!user?.usage || user.role === 'admin') return Infinity;
 	return Math.max(0, user.usage.ai_allowance - user.usage.ai_used);
 }
 
-/** Share of all the account's AI tokens one run at ``effort`` takes, or undefined. */
+/** Share of all the account's AI credit one run at ``effort`` takes, or undefined. */
 export function effortPercent(user: AiUser, effort: Effort): number | undefined {
 	const estimate = user?.usage?.ai_run_estimates?.[effort];
 	const allowance = user?.usage?.ai_allowance ?? 0;
@@ -68,7 +69,7 @@ export function effortMultiple(user: AiUser, effort: Effort): number | undefined
 	return times >= 2 ? times : undefined;
 }
 
-/** Whether the tokens left cover a typical run at ``effort``. */
+/** Whether the credit left covers a typical run at ``effort``. */
 export function canAfford(user: AiUser, effort: Effort): boolean {
 	const left = aiRemaining(user);
 	const estimate = user?.usage?.ai_run_estimates?.[effort];
@@ -94,22 +95,32 @@ export function defaultEffort(user: AiUser): Effort | null {
 	return null;
 }
 
-/** Admin forms enter AI tokens in thousands ("200" = 200,000). */
-export const TOKENS_PER_K = 1000;
+/** AI credit is counted in µCHF (millionths of a franc), like the backend. */
+export const MICRO = 1_000_000;
 
-/** "200k", "1.5M", "850": AI token counts without a row of zeros. */
+/**
+ * "CHF 2.50", "CHF 0.12", "CHF 0.007": two decimals, three below 10 centimes
+ * so a single run's cost still shows; "< CHF 0.001" for less.
+ */
+export function formatChf(micro: number): string {
+	const chf = micro / MICRO;
+	if (chf > 0 && chf < 0.001) return '< CHF 0.001';
+	return `CHF ${chf.toFixed(chf !== 0 && Math.abs(chf) < 0.1 ? 3 : 2)}`;
+}
+
+/** Francs typed in a form to µCHF; null for an empty field, NaN when invalid. */
+export function microFromChf(value: string): number | null {
+	const v = value.trim().replace(',', '.');
+	if (v === '') return null;
+	const chf = Number(v);
+	return Number.isFinite(chf) ? Math.round(chf * MICRO) : NaN;
+}
+
+/** "200k", "1.5M", "850": token counts (admin usage) without a row of zeros. */
 export function formatTokens(tokens: number): string {
 	return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 		.format(tokens)
 		.toLowerCase()
 		.replace('m', 'M')
 		.replace('b', 'B');
-}
-
-/** Thousands typed in a form to tokens; null for an empty field, NaN when invalid. */
-export function tokensFromK(value: string): number | null {
-	const v = value.trim();
-	if (v === '') return null;
-	const k = Number(v);
-	return Number.isFinite(k) ? Math.round(k * TOKENS_PER_K) : NaN;
 }

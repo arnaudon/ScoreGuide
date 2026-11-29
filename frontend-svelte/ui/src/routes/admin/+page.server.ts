@@ -1,10 +1,10 @@
-import { tokensFromK } from '#lib/usage.js';
+import { microFromChf } from '#lib/usage.js';
 import { fail, isRedirect, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { apiFetch } from '#lib/server/fetchApi.js';
 import * as m from '#lib/paraglide/messages.js';
 import { detailMessage } from '#lib/apiError.js';
-import { parseWeights } from '#lib/modelWeights.js';
+import { parsePrices } from '#lib/modelPrices.js';
 import type { Credentials, ImslpProgress, PlanSettings, TocReport, UsageRow } from '#lib/types.js';
 
 const CREDENTIAL_NAMES = ['infomaniak_api_key', 'infomaniak_product_id'];
@@ -148,7 +148,7 @@ export const actions: Actions = {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
 				plan,
-				ai_allowance: tokensFromK(String(data.get('ai_allowance') ?? '')),
+				ai_allowance: microFromChf(String(data.get('ai_allowance') ?? '')),
 				storage_limit_mb: limit('storage_limit_mb')
 			})
 		});
@@ -166,14 +166,14 @@ export const actions: Actions = {
 		if (!token) return fail(401, { formId: 'grant', error: m.err_unauthorized() });
 		const data = await request.formData();
 		const userId = String(data.get('user_id') ?? '');
-		const tokens = tokensFromK(String(data.get('tokens') ?? '')) ?? NaN;
-		if (!/^\d+$/.test(userId) || !Number.isInteger(tokens) || tokens <= 0) {
+		const amount = microFromChf(String(data.get('amount') ?? '')) ?? NaN;
+		if (!/^\d+$/.test(userId) || !Number.isInteger(amount) || amount <= 0) {
 			return fail(400, { formId: 'grant', error: m.err_grant_tokens() });
 		}
 		const res = await apiFetch(fetch, token)(`/users/${userId}/grant`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ tokens })
+			body: JSON.stringify({ amount })
 		});
 		if (!res.ok) {
 			const result = await res.json().catch(() => ({}));
@@ -192,17 +192,17 @@ export const actions: Actions = {
 			(['free', 'pro'] as const).map((plan) => [
 				plan,
 				{
-					ai_tokens: tokensFromK(String(data.get(`${plan}_ai_tokens`) ?? '')) ?? NaN,
+					ai_credit: microFromChf(String(data.get(`${plan}_ai_credit`) ?? '')) ?? NaN,
 					storage_mb: Number(data.get(`${plan}_storage_mb`))
 				}
 			])
 		);
-		const weights = parseWeights(String(data.get('weights') ?? ''));
-		if (weights === null) return fail(400, { formId: 'plans', error: m.err_model_weights() });
+		const prices = parsePrices(String(data.get('prices') ?? ''));
+		if (prices === null) return fail(400, { formId: 'plans', error: m.err_model_prices() });
 		const res = await apiFetch(fetch, token)('/admin/plans', {
 			method: 'PUT',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ limits, weights })
+			body: JSON.stringify({ limits, prices })
 		});
 		if (!res.ok) {
 			const result = await res.json().catch(() => ({}));

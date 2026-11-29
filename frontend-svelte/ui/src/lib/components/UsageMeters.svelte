@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { UsageSummary } from '#lib/types.js';
-	import { aiUsedPercent, formatBytes, planLabel, storageUsedPercent } from '#lib/usage.js';
+	import {
+		aiUsedPercent,
+		formatBytes,
+		formatChf,
+		planLabel,
+		storageUsedPercent
+	} from '#lib/usage.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	/** The account's plan with AI and storage meters, and how to get more. */
@@ -37,7 +43,15 @@
 	<p class="text-sm">
 		{m.plan_label()}: <span class="font-semibold">{planLabel(usage.plan)}</span>
 	</p>
-	{@render meter('usage-ai', m.usage_ai(), aiPercent, m.usage_ai_detail({ percent: aiPercent }))}
+	{@render meter(
+		'usage-ai',
+		m.usage_ai(),
+		aiPercent,
+		m.usage_ai_detail({
+			used: formatChf(usage.ai_used),
+			limit: formatChf(usage.ai_allowance)
+		})
+	)}
 	{@render meter(
 		'usage-storage',
 		m.usage_storage(),

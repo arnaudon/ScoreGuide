@@ -28,19 +28,20 @@ class AIUsage(SQLModel, table=True):
     input_tokens: int = Field(default=0)
     output_tokens: int = Field(default=0)
     requests: int = Field(default=0)
-    # Weighted tokens counted against the allowance: tokens x the model's weight.
+    # What the run cost in µCHF (millionths of a franc) at the model's price;
+    # for a ``grant`` row, the credit added.
     cost: int = Field(default=0)
 
 
 class UsageSummary(BaseModel):
-    """A user's plan, AI tokens used of all received, and storage use (bytes)."""
+    """A user's plan, AI credit used of all received (µCHF), and storage use (bytes)."""
 
     plan: str
     ai_used: int
     ai_allowance: int
     storage_used: int
     storage_limit: int
-    # Weighted tokens one AI completion of a score costs at each effort
+    # What one AI completion of a score costs (µCHF) at each effort
     # (quick / standard / detailed) with the current model.
     ai_run_estimates: dict[str, int] = {}
     # The efforts the plan includes (detailed is a Pro feature).

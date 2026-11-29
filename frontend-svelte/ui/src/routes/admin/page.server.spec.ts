@@ -155,7 +155,7 @@ describe('set_user_plan action', () => {
 	it('sends the plan, with empty limits as null', async () => {
 		const fetch = makeFetch();
 		const result = await call(
-			{ user_id: '7', plan: 'pro', ai_allowance: ' 500 ', storage_limit_mb: '' },
+			{ user_id: '7', plan: 'pro', ai_allowance: ' 0.50 ', storage_limit_mb: '' },
 			fetch
 		);
 		expect(fetch.mock.calls[0][0]).toContain('/users/7/plan');
@@ -182,11 +182,11 @@ describe('set_user_plan action', () => {
 
 describe('set_plans action', () => {
 	const FIELDS = {
-		free_ai_tokens: '100',
+		free_ai_credit: '0.10',
 		free_storage_mb: '200',
-		pro_ai_tokens: '300',
+		pro_ai_credit: '2.5',
 		pro_storage_mb: '400',
-		weights: 'infomaniak:big = 5'
+		prices: 'infomaniak:big = 1 / 5\ninfomaniak:small = 0.20 / 0.40'
 	};
 	const call = (
 		fields: Record<string, string>,
@@ -194,22 +194,25 @@ describe('set_plans action', () => {
 		cookies = makeCookies({ access_token: 'tok' })
 	) => actions.set_plans(event({ request: fakeRequest(fields), cookies, fetch }));
 
-	it('sends limits and parsed weights', async () => {
+	it('sends limits in µCHF and the parsed prices', async () => {
 		const fetch = makeFetch();
 		expect(await call(FIELDS, fetch)).toEqual({ formId: 'plans', success: true });
 		expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({
 			limits: {
-				free: { ai_tokens: 100000, storage_mb: 200 },
-				pro: { ai_tokens: 300000, storage_mb: 400 }
+				free: { ai_credit: 100_000, storage_mb: 200 },
+				pro: { ai_credit: 2_500_000, storage_mb: 400 }
 			},
-			weights: { 'infomaniak:big': 5 }
+			prices: {
+				'infomaniak:big': { input: 1, output: 5 },
+				'infomaniak:small': { input: 0.2, output: 0.4 }
+			}
 		});
 	});
 
-	it('refuses malformed weights, a missing token and backend errors', async () => {
-		expect(await call({ ...FIELDS, weights: 'oops' })).toMatchObject({
+	it('refuses malformed prices, a missing token and backend errors', async () => {
+		expect(await call({ ...FIELDS, prices: 'infomaniak:big = 5' })).toMatchObject({
 			status: 400,
-			data: { error: 'Write each line as model = number.' }
+			data: { error: 'Write one model per line: model = input / output (CHF per million tokens).' }
 		});
 		expect(await call(FIELDS, makeFetch(), makeCookies())).toMatchObject({ status: 401 });
 		const fetch = makeFetch(async () => jsonResponse({ detail: 'bad limits' }, 422));
@@ -407,32 +410,32 @@ describe('grant_tokens action', () => {
 		cookies = makeCookies({ access_token: 'tok' })
 	) => actions.grant_tokens(event({ request: fakeRequest(fields), cookies, fetch }));
 
-	it('posts the thousands typed as tokens', async () => {
+	it('posts the francs typed as µCHF', async () => {
 		const fetch = makeFetch();
-		expect(await call({ user_id: '7', tokens: ' 5 ' }, fetch)).toEqual({
+		expect(await call({ user_id: '7', amount: ' 5 ' }, fetch)).toEqual({
 			formId: 'grant',
 			success: true
 		});
 		expect(fetch.mock.calls[0][0]).toContain('/users/7/grant');
-		expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({ tokens: 5000 });
+		expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({ amount: 5_000_000 });
 	});
 
 	it('refuses bad input, a missing token and backend errors', async () => {
-		for (const tokens of ['', '0', '-5', '0.0001', 'abc']) {
-			expect(await call({ user_id: '7', tokens })).toMatchObject({ status: 400 });
+		for (const amount of ['', '0', '-5', '0.0000001', 'abc']) {
+			expect(await call({ user_id: '7', amount })).toMatchObject({ status: 400 });
 		}
-		expect(await call({ user_id: 'x', tokens: '5' })).toMatchObject({ status: 400 });
-		expect(await call({ user_id: '7', tokens: '5' }, makeFetch(), makeCookies())).toMatchObject({
+		expect(await call({ user_id: 'x', amount: '5' })).toMatchObject({ status: 400 });
+		expect(await call({ user_id: '7', amount: '5' }, makeFetch(), makeCookies())).toMatchObject({
 			status: 401
 		});
 		const fetch = makeFetch(async () => jsonResponse({ detail: 'User not found' }, 404));
-		expect(await call({ user_id: '7', tokens: '5' }, fetch)).toMatchObject({
+		expect(await call({ user_id: '7', amount: '5' }, fetch)).toMatchObject({
 			status: 404,
 			data: { formId: 'grant', error: 'User not found' }
 		});
 		const broken = makeFetch(async () => new Response('x', { status: 500 }));
-		expect(await call({ user_id: '7', tokens: '5' }, broken)).toMatchObject({
-			data: { error: 'Enter a whole number of tokens above 0.' }
+		expect(await call({ user_id: '7', amount: '5' }, broken)).toMatchObject({
+			data: { error: 'Enter an amount in CHF above 0.' }
 		});
 	});
 });

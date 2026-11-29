@@ -18,8 +18,15 @@
 	import DataTableSortButton from '../db-viewer/data-table-sort-button.svelte';
 	import EditPlanDialog from './EditPlanDialog.svelte';
 	import type { AdminUser, UsageRow } from '#lib/types.js';
-	import { TOKENS_PER_K, aiUsedPercent, formatBytes, formatTokens, planLabel } from '#lib/usage.js';
-	import { formatWeights } from '#lib/modelWeights.js';
+	import {
+		MICRO,
+		aiUsedPercent,
+		formatBytes,
+		formatChf,
+		formatTokens,
+		planLabel
+	} from '#lib/usage.js';
+	import { formatPrices } from '#lib/modelPrices.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	let { data, form }: PageProps = $props();
@@ -161,7 +168,7 @@
 			cell: ({ row }) => {
 				const usage = usageByUser.get(row.original.id);
 				if (!usage) return '-';
-				return `${aiUsedPercent(usage)}% (${formatTokens(usage.ai_used)} / ${formatTokens(usage.ai_allowance)})`;
+				return `${aiUsedPercent(usage)}% (${formatChf(usage.ai_used)} / ${formatChf(usage.ai_allowance)})`;
 			}
 		},
 		{
@@ -461,15 +468,15 @@
 					<fieldset class="space-y-3 rounded-md border p-4">
 						<legend class="px-1 text-sm font-semibold">{planLabel(plan)}</legend>
 						<div class="space-y-1">
-							<label for="{plan}_ai_tokens" class="text-sm font-medium">{m.plan_ai_tokens()}</label>
+							<label for="{plan}_ai_credit" class="text-sm font-medium">{m.plan_ai_credit()}</label>
 							<Input
-								id="{plan}_ai_tokens"
-								name="{plan}_ai_tokens"
+								id="{plan}_ai_credit"
+								name="{plan}_ai_credit"
 								type="number"
 								min="0"
 								required
-								step="any"
-								value={data.planSettings.limits[plan].ai_tokens / TOKENS_PER_K}
+								step="0.01"
+								value={data.planSettings.limits[plan].ai_credit / MICRO}
 							/>
 						</div>
 						<div class="space-y-1">
@@ -489,15 +496,25 @@
 				{/each}
 			</div>
 			<div class="space-y-1">
-				<label for="weights" class="text-sm font-medium">{m.model_weights()}</label>
-				<p class="text-muted-foreground text-xs">{m.model_weights_desc()}</p>
+				<label for="prices" class="text-sm font-medium">{m.model_prices()}</label>
+				<p class="text-muted-foreground text-xs">
+					{m.model_prices_desc()}
+					<a
+						href="https://www.infomaniak.com/en/hosting/ai-services/prices"
+						target="_blank"
+						rel="noopener noreferrer"
+						class="text-primary hover:underline"
+					>
+						{m.model_prices_source()}
+					</a>
+				</p>
 				<textarea
-					id="weights"
-					name="weights"
-					rows="3"
-					placeholder="infomaniak:moonshotai/Kimi-K2.6 = 5"
+					id="prices"
+					name="prices"
+					rows="8"
+					placeholder="infomaniak:moonshotai/Kimi-K2.6 = 0.60 / 3.00"
 					class="border-input bg-background focus:ring-ring w-full rounded-md border px-3 py-2 font-mono text-sm focus:ring-2 focus:outline-none"
-					>{formatWeights(data.planSettings.weights)}</textarea
+					>{formatPrices(data.planSettings.prices)}</textarea
 				>
 			</div>
 			{#if form?.formId === 'plans' && form?.error}
@@ -559,11 +576,9 @@
 						<Table.Cell class="text-right" title={nf.format(row.output_tokens)}>
 							{formatTokens(row.output_tokens)}
 						</Table.Cell>
-						<Table.Cell class="text-right" title={nf.format(row.cost)}>
-							{formatTokens(row.cost)}
-						</Table.Cell>
+						<Table.Cell class="text-right">{formatChf(row.cost)}</Table.Cell>
 						<Table.Cell class="text-right">
-							{row.granted ? formatTokens(row.granted) : '-'}
+							{row.granted ? formatChf(row.granted) : '-'}
 						</Table.Cell>
 					</Table.Row>
 				{:else}

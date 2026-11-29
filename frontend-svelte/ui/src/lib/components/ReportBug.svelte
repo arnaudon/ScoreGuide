@@ -7,14 +7,16 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { getFeedback } from '@sentry/sveltekit';
+	// A namespace import: the SDK's server build has no getFeedback, and a
+	// named import of a missing export fails to load where that build is used.
+	import * as Sentry from '@sentry/sveltekit';
 	import Bug from '@lucide/svelte/icons/bug';
 	import * as m from '#lib/paraglide/messages.js';
 
 	let { compact = false, class: className = '' }: { compact?: boolean; class?: string } = $props();
 
 	async function open(event: MouseEvent) {
-		const feedback = getFeedback();
+		const feedback = Sentry.getFeedback?.();
 		if (!feedback) return; // the link's href (contact page) applies
 		event.preventDefault();
 		try {

@@ -14,8 +14,8 @@ const USER = {
 	plan: 'free',
 	usage: {
 		plan: 'free',
-		ai_used: 50,
-		ai_allowance: 200,
+		ai_used: 50_000,
+		ai_allowance: 200_000,
 		storage_used: 0,
 		storage_limit: 0
 	},
@@ -41,7 +41,7 @@ describe('AgentChat.svelte', () => {
 
 	it('shows how much AI allowance is left when user is supplied', async () => {
 		render(AgentChatHarness, { user: USER, withHistory: false });
-		await expect.element(page.getByText('AI: 75% left')).toBeInTheDocument();
+		await expect.element(page.getByText('AI credit: CHF 0.15 left')).toBeInTheDocument();
 	});
 
 	it('shows the question and the answer of each exchange', async () => {

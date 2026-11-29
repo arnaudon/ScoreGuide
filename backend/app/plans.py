@@ -1,11 +1,15 @@
-"""Plans: AI tokens (metered) and storage quotas.
+"""Plans: AI credit (metered, in francs) and storage quotas.
 
-Each account gets its plan's AI tokens once (no monthly renewal); an admin
+Each account gets its plan's AI credit once (no monthly renewal); an admin
 adds more by hand (``grant`` rows). Every agent run is logged in ``ai_usage``
-with its real token counts, even when it fails. Its ``cost`` is the tokens
-times the model's weight (admin setting, default 1), so bigger models use the
-tokens faster. Tokens left = included + granted - spent, all summed from the
-log. Monthly totals of the log are the usage export.
+with its real token counts, even when it fails. Its ``cost`` is what the run
+cost at the model's price (Infomaniak's list prices, per input and output
+token, editable on the admin page). Credit left = included + granted - spent,
+all summed from the log. Monthly totals of the log are the usage export.
+
+Money is counted in micro-francs (µCHF, millionths of a franc): whole numbers
+in the database and the API. A price in CHF per million tokens is therefore
+the price of one token in µCHF.
 
 Storage counts the PDFs the user uploaded (``upload`` rows, see
 ``app.uploads``), attached to a score or not. The log and the sizes are what
@@ -44,21 +48,47 @@ PLANS: tuple[Plan, ...] = ("free", "pro")
 # admin's manual top-up) instead of recording use.
 GRANT = "grant"
 LIMITS_KEY = "plan_limits"
-WEIGHTS_KEY = "model_weights"
+PRICES_KEY = "model_prices"
 MB = 1024 * 1024
+MICRO = 1_000_000  # µCHF per CHF
 
 
 class PlanLimits(BaseModel):
-    """What one plan includes: AI tokens (once) and storage."""
+    """What one plan includes: AI credit in µCHF (once) and storage."""
 
-    ai_tokens: int = Field(ge=0)
+    ai_credit: int = Field(ge=0, le=1000 * MICRO)
     storage_mb: int = Field(ge=0)
+
+
+class ModelPrice(BaseModel):
+    """A model's price in CHF per million tokens (= µCHF per token)."""
+
+    input: float = Field(ge=0, le=1000)
+    output: float = Field(ge=0, le=1000)
+
+
+# Infomaniak AI Services list prices, CHF per 1M tokens excl. VAT
+# (infomaniak.com/en/hosting/ai-services/prices, 2026-11-29): every chat model
+# they offer, so switching models needs no new price. The admin page changes
+# them or adds models (``model_prices`` setting, merged over these).
+DEFAULT_PRICES: dict[str, ModelPrice] = {
+    f"infomaniak:{name}": ModelPrice(input=i, output=o)
+    for name, i, o in (
+        ("google/gemma-4-31B-it", 0.20, 0.40),
+        ("mistralai/Ministral-3-14B-Instruct-2512", 0.30, 0.40),
+        ("moonshotai/Kimi-K2.6", 0.60, 3.00),
+        ("mistralai/Mistral-Small-4-119B-2603", 0.20, 0.75),
+        ("Qwen/Qwen3.5-397B-A17B-FP8", 0.80, 3.60),
+        ("swiss-ai/Apertus-v1.5-70B", 0.70, 2.50),
+        ("Qwen/Qwen3.8-27B-FP8", 0.40, 3.00),
+    )
+}
 
 
 def _default_limits() -> dict[str, PlanLimits]:
     return {
-        "free": PlanLimits(ai_tokens=config.FREE_AI_TOKENS, storage_mb=config.FREE_STORAGE_MB),
-        "pro": PlanLimits(ai_tokens=config.PRO_AI_TOKENS, storage_mb=config.PRO_STORAGE_MB),
+        "free": PlanLimits(ai_credit=config.FREE_AI_CREDIT, storage_mb=config.FREE_STORAGE_MB),
+        "pro": PlanLimits(ai_credit=config.PRO_AI_CREDIT, storage_mb=config.PRO_STORAGE_MB),
     }
 
 
@@ -83,20 +113,41 @@ def plan_limits(session: Session) -> dict[str, PlanLimits]:
     return limits
 
 
-def model_weights(session: Session) -> dict[str, float]:
-    """How many allowance tokens one real token of a model costs (default 1)."""
-    weights = {}
-    for name, weight in _json_setting(session, WEIGHTS_KEY).items():
-        if isinstance(weight, int | float) and weight >= 0:
-            weights[name] = float(weight)
-    return weights
+def model_prices(session: Session) -> dict[str, ModelPrice]:
+    """Every priced model: the defaults, with the admin's prices over them."""
+    prices = dict(DEFAULT_PRICES)
+    for name, value in _json_setting(session, PRICES_KEY).items():
+        try:
+            prices[name] = ModelPrice.model_validate(value)
+        except ValueError:
+            logger.warning("ignoring a bad price for %s", name)
+    return prices
+
+
+def price_for(model: str, prices: dict[str, ModelPrice]) -> ModelPrice:
+    """The model's price; a model without one is charged like the dearest
+    priced one, so a forgotten price never makes runs too cheap."""
+    if model in prices:
+        return prices[model]
+    if model == "test":  # tests and dev without a key: 1 µCHF a token
+        return ModelPrice(input=1, output=1)
+    logger.warning("no price for %s: charging the highest one", model)
+    return ModelPrice(
+        input=max((p.input for p in prices.values()), default=0),
+        output=max((p.output for p in prices.values()), default=0),
+    )
+
+
+def run_cost(price: ModelPrice, input_tokens: int, output_tokens: int) -> int:
+    """What a run cost, in µCHF."""
+    return round(input_tokens * price.input + output_tokens * price.output)
 
 
 def limits_for(user: User, session: Session) -> PlanLimits:
     """The user's plan limits, with their per-user overrides."""
     base = plan_limits(session).get(user.plan, plan_limits(session)["free"])
     return PlanLimits(
-        ai_tokens=user.ai_allowance if user.ai_allowance is not None else base.ai_tokens,
+        ai_credit=user.ai_allowance if user.ai_allowance is not None else base.ai_credit,
         storage_mb=user.storage_limit_mb if user.storage_limit_mb is not None else base.storage_mb,
     )
 
@@ -140,7 +191,7 @@ def ai_granted(user_id: int, session: Session) -> int:
 def total_allowance(user: User, session: Session) -> int:
     """All the tokens the account got: its plan's (or its own) plus top-ups."""
     assert user.id is not None
-    return limits_for(user, session).ai_tokens + ai_granted(user.id, session)
+    return limits_for(user, session).ai_credit + ai_granted(user.id, session)
 
 
 def storage_used(user_id: int, session: Session) -> int:
@@ -161,9 +212,10 @@ def allowed_efforts(user: User) -> tuple[str, ...]:
 
 
 COMPLETE_FEATURE = "complete_score"
-# Raw tokens of one completion per effort before enough runs exist to measure
-# (Kimi K2.6, Brahms Op. 118); the model's weight applies on top.
+# Tokens of one completion per effort before enough runs exist to measure
+# (Kimi K2.6, Brahms Op. 118), priced with OUTPUT_SHARE of them as output.
 COMPLETE_TOKENS_GUESS = {"quick": 15_000, "standard": 50_000, "detailed": 120_000}
+OUTPUT_SHARE = 0.15
 # How many recent runs an estimate looks at, and needs at least.
 ESTIMATE_RUNS = 20
 ESTIMATE_MIN_RUNS = 3
@@ -175,14 +227,14 @@ def complete_feature(effort: str) -> str:
 
 
 def completion_estimates(session: Session) -> dict[str, int]:
-    """Weighted tokens one completion costs at each effort with the current model.
+    """What one completion costs (µCHF) at each effort with the current model.
 
     The median of its last ``ESTIMATE_RUNS`` runs (any user), else a guess,
     so the UI can say what a run takes before the user starts one.
     """
     setting = session.get(Setting, "model_complete")
     model = setting.value if setting else os.getenv("MODEL", "test")
-    weight = model_weights(session).get(model, 1.0)
+    price = price_for(model, model_prices(session))
     estimates: dict[str, int] = {}
     for effort in EFFORTS:
         costs = sorted(
@@ -200,12 +252,14 @@ def completion_estimates(session: Session) -> dict[str, int]:
         if len(costs) >= ESTIMATE_MIN_RUNS:
             estimates[effort] = int(costs[len(costs) // 2])
         else:
-            estimates[effort] = int(COMPLETE_TOKENS_GUESS[effort] * weight)
+            tokens = COMPLETE_TOKENS_GUESS[effort]
+            output = round(tokens * OUTPUT_SHARE)
+            estimates[effort] = run_cost(price, tokens - output, output)
     return estimates
 
 
 def usage_summary(user: User, session: Session) -> UsageSummary:
-    """The user's plan, AI tokens used of those received, and storage use (bytes)."""
+    """The user's plan, AI credit used of what they received (µCHF), and storage (bytes)."""
     assert user.id is not None
     limits = limits_for(user, session)
     return UsageSummary(
@@ -220,7 +274,7 @@ def usage_summary(user: User, session: Session) -> UsageSummary:
 
 
 def check_ai_allowance(user: User, session: Session) -> None:
-    """403 once the account's AI tokens are used up (admins are never blocked)."""
+    """403 once the account's AI credit is used up (admins are never blocked)."""
     assert user.id is not None
     if user.role == "admin":
         return
@@ -228,7 +282,7 @@ def check_ai_allowance(user: User, session: Session) -> None:
         raise HTTPException(
             status_code=403,
             detail=(
-                f"You have used all your AI tokens. Contact {config.SUPPORT_EMAIL} to get more."
+                f"You have used all your AI credit. Contact {config.SUPPORT_EMAIL} to get more."
             ),
         )
 
@@ -249,9 +303,8 @@ def check_storage(user: User, session: Session, new_bytes: int) -> None:
 
 
 def usage_row(session: Session, user_id: int, feature: str, model: str, usage: RunUsage) -> AIUsage:
-    """The log row for one run, its cost weighted by the model."""
-    tokens = (usage.input_tokens or 0) + (usage.output_tokens or 0)
-    weight = model_weights(session).get(model, 1.0)
+    """The log row for one run, its cost at the model's price."""
+    price = price_for(model, model_prices(session))
     return AIUsage(
         user_id=user_id,
         feature=feature,
@@ -259,7 +312,7 @@ def usage_row(session: Session, user_id: int, feature: str, model: str, usage: R
         input_tokens=usage.input_tokens or 0,
         output_tokens=usage.output_tokens or 0,
         requests=usage.requests or 0,
-        cost=round(tokens * weight),
+        cost=run_cost(price, usage.input_tokens or 0, usage.output_tokens or 0),
     )
 
 
@@ -274,15 +327,17 @@ class MeteredUsage(RunUsage):
 
 
 def token_limit(user: User, session: Session, model: str) -> int:
-    """Real tokens one run may spend: the per-run cap, or less when the account
-    has fewer weighted tokens left (admins get the per-run cap)."""
+    """Tokens one run may spend: the per-run cap, or less when the credit left
+    doesn't cover them at the model's dearer (output) price, so a run can't
+    overdraw (admins get the per-run cap)."""
     assert user.id is not None
     cap = config.AI_TOTAL_TOKENS_LIMIT
-    weight = model_weights(session).get(model, 1.0)
-    if user.role == "admin" or weight <= 0:
+    price = price_for(model, model_prices(session))
+    per_token = max(price.input, price.output)
+    if user.role == "admin" or per_token <= 0:
         return cap
     left = total_allowance(user, session) - ai_used(user.id, session)
-    return max(1, min(cap, int(left / weight)))
+    return max(1, min(cap, int(left / per_token)))
 
 
 def _check_and_limit(user: User, session: Session, model: str) -> int:
@@ -326,24 +381,24 @@ router = APIRouter(tags=["admin"])
 
 
 class PlanSettings(BaseModel):
-    """Plan limits and model weights, as edited on the admin page."""
+    """Plan limits and model prices, as edited on the admin page."""
 
     limits: dict[Plan, PlanLimits]
-    weights: dict[Annotated[str, Field(max_length=200)], Annotated[float, Field(ge=0, le=1000)]]
+    prices: dict[Annotated[str, Field(min_length=1, max_length=200)], ModelPrice]
 
 
 @router.get("/admin/plans", dependencies=[Depends(get_admin_user)])
 def get_plan_settings(session: Session = Depends(get_session)) -> PlanSettings:
-    """Current plan limits and model weights."""
-    return PlanSettings(limits=plan_limits(session), weights=model_weights(session))  # type: ignore[arg-type]
+    """Current plan limits and model prices (defaults included)."""
+    return PlanSettings(limits=plan_limits(session), prices=model_prices(session))  # type: ignore[arg-type]
 
 
 @router.put("/admin/plans", dependencies=[Depends(get_admin_user)])
 def set_plan_settings(body: PlanSettings, session: Session = Depends(get_session)) -> PlanSettings:
-    """Save plan limits and model weights."""
+    """Save plan limits and model prices (the whole table, defaults included)."""
     values = {
         LIMITS_KEY: json.dumps({p: v.model_dump() for p, v in body.limits.items()}),
-        WEIGHTS_KEY: json.dumps(body.weights),
+        PRICES_KEY: json.dumps({name: p.model_dump() for name, p in body.prices.items()}),
     }
     for key, value in values.items():
         row = session.get(Setting, key) or Setting(key=key, value=value)
@@ -357,7 +412,7 @@ class UserPlanUpdate(BaseModel):
     """A user's plan and optional overrides (null: use the plan's value)."""
 
     plan: Plan
-    ai_allowance: int | None = Field(default=None, ge=0)
+    ai_allowance: int | None = Field(default=None, ge=0, le=1000 * MICRO)  # µCHF
     storage_limit_mb: int | None = Field(default=None, ge=0)
 
 
@@ -371,30 +426,30 @@ class UsageRow(BaseModel):
     requests: int
     input_tokens: int
     output_tokens: int
-    cost: int
-    granted: int
-    # Totals so far (not just this month): tokens used and received.
+    cost: int  # µCHF
+    granted: int  # µCHF
+    # Totals so far (not just this month): credit used and received, µCHF.
     ai_used: int
     ai_allowance: int
     storage_used: int
     storage_limit: int
 
 
-class TokenGrant(BaseModel):
-    """Tokens to add to a user's account (they don't expire)."""
+class CreditGrant(BaseModel):
+    """AI credit to add to a user's account, in µCHF (it doesn't expire)."""
 
-    tokens: int = Field(gt=0, le=1_000_000_000)
+    amount: int = Field(gt=0, le=1000 * MICRO)
 
 
 @router.post("/users/{user_id}/grant", dependencies=[Depends(get_admin_user)])
 def grant_tokens(
-    user_id: int, body: TokenGrant, session: Session = Depends(get_session)
+    user_id: int, body: CreditGrant, session: Session = Depends(get_session)
 ) -> UsageSummary:
-    """Add AI tokens to a user's account (admin only), e.g. after a manual payment."""
+    """Add AI credit to a user's account (admin only), e.g. after a manual payment."""
     user = session.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    session.add(AIUsage(user_id=user_id, feature=GRANT, model="admin", cost=body.tokens))
+    session.add(AIUsage(user_id=user_id, feature=GRANT, model="admin", cost=body.amount))
     session.commit()
     return usage_summary(user, session)
 
@@ -421,8 +476,8 @@ def get_usage(
     month: Annotated[str | None, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")] = None,
     session: Session = Depends(get_session),
 ) -> list[UsageRow]:
-    """Every user's AI use and top-ups in a month (default: this one), their total
-    tokens received so far, and current storage."""
+    """Every user's AI use and top-ups in a month (default: this one, µCHF), their
+    total credit received so far, and current storage."""
     start = datetime.strptime(month, "%Y-%m") if month else month_start()
     end = next_month_start(start)
     totals = {

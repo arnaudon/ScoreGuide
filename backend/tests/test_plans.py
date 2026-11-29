@@ -46,35 +46,57 @@ def test_plan_limits_defaults_settings_and_overrides(
     client: TestClient, session: Session, test_user: User
 ):
     limits = plans.plan_limits(session)
-    assert limits["free"].ai_tokens == config.FREE_AI_TOKENS
+    assert limits["free"].ai_credit == config.FREE_AI_CREDIT
     assert limits["pro"].storage_mb == config.PRO_STORAGE_MB
 
-    session.add(Setting(key=plans.LIMITS_KEY, value='{"free": {"ai_tokens": 7}, "gold": {}}'))
+    session.add(Setting(key=plans.LIMITS_KEY, value='{"free": {"ai_credit": 7}, "gold": {}}'))
     session.commit()
     limits = plans.plan_limits(session)
-    assert limits["free"].ai_tokens == 7
+    assert limits["free"].ai_credit == 7
     assert limits["free"].storage_mb == config.FREE_STORAGE_MB
     assert "gold" not in limits
 
     user = _db_user(session, test_user)
-    assert plans.limits_for(user, session).ai_tokens == 7
+    assert plans.limits_for(user, session).ai_credit == 7
     user.plan = "unknown"
-    assert plans.limits_for(user, session).ai_tokens == 7  # falls back to free
+    assert plans.limits_for(user, session).ai_credit == 7  # falls back to free
     user.plan, user.ai_allowance, user.storage_limit_mb = "pro", 3, 2
-    assert plans.limits_for(user, session) == plans.PlanLimits(ai_tokens=3, storage_mb=2)
+    assert plans.limits_for(user, session) == plans.PlanLimits(ai_credit=3, storage_mb=2)
 
 
 def test_bad_settings_are_ignored(session: Session):
     session.add(Setting(key=plans.LIMITS_KEY, value="not json"))
-    session.add(Setting(key=plans.WEIGHTS_KEY, value='["a list"]'))
+    session.add(Setting(key=plans.PRICES_KEY, value='["a list"]'))
     session.commit()
-    assert plans.plan_limits(session)["free"].ai_tokens == config.FREE_AI_TOKENS
-    assert plans.model_weights(session) == {}
-    weights = session.get(Setting, plans.WEIGHTS_KEY)
-    assert weights is not None
-    weights.value = '{"m": 2, "neg": -1, "s": "x"}'
+    assert plans.plan_limits(session)["free"].ai_credit == config.FREE_AI_CREDIT
+    assert plans.model_prices(session) == plans.DEFAULT_PRICES
+    prices = session.get(Setting, plans.PRICES_KEY)
+    assert prices is not None
+    prices.value = '{"m": {"input": 1, "output": 2}, "neg": {"input": -1, "output": 0}, "s": "x"}'
     session.commit()
-    assert plans.model_weights(session) == {"m": 2.0}
+    got = plans.model_prices(session)
+    assert got["m"] == plans.ModelPrice(input=1, output=2)
+    assert "neg" not in got and "s" not in got
+
+
+def test_prices_cover_every_infomaniak_model_and_unknown_ones_cost_the_most(session: Session):
+    kimi = plans.price_for("infomaniak:moonshotai/Kimi-K2.6", plans.model_prices(session))
+    assert (kimi.input, kimi.output) == (0.60, 3.00)
+    unknown = plans.price_for("infomaniak:new/model", plans.model_prices(session))
+    assert unknown.input == max(p.input for p in plans.DEFAULT_PRICES.values())
+    assert unknown.output == max(p.output for p in plans.DEFAULT_PRICES.values())
+    # A price per 1M tokens in CHF is a price per token in µCHF.
+    assert plans.run_cost(kimi, 1_000_000, 100_000) == 900_000  # CHF 0.90
+    # The admin changes a price or adds a model.
+    session.add(
+        Setting(
+            key=plans.PRICES_KEY, value='{"infomaniak:new/model": {"input": 0.1, "output": 0.2}}'
+        )
+    )
+    session.commit()
+    prices = plans.model_prices(session)
+    assert plans.price_for("infomaniak:new/model", prices).output == 0.2
+    assert "infomaniak:moonshotai/Kimi-K2.6" in prices  # defaults stay
 
 
 def test_month_boundaries():
@@ -123,7 +145,7 @@ def test_get_user_includes_usage(client: TestClient, session: Session, test_user
     assert body["plan"] == "free"
     usage = body["usage"]
     assert usage["ai_used"] == 42
-    assert usage["ai_allowance"] == config.FREE_AI_TOKENS
+    assert usage["ai_allowance"] == config.FREE_AI_CREDIT
     assert usage["storage_limit"] == config.FREE_STORAGE_MB * plans.MB
     assert "credits" not in body
 
@@ -191,21 +213,24 @@ def test_upload_size_measured_when_unknown():
 
 def test_admin_plan_settings(admin: TestClient):
     got = admin.get("/admin/plans").json()
-    assert got["limits"]["free"]["ai_tokens"] == config.FREE_AI_TOKENS
+    assert got["limits"]["free"]["ai_credit"] == config.FREE_AI_CREDIT
     body = {
         "limits": {
-            "free": {"ai_tokens": 1, "storage_mb": 2},
-            "pro": {"ai_tokens": 3, "storage_mb": 4},
+            "free": {"ai_credit": 1, "storage_mb": 2},
+            "pro": {"ai_credit": 3, "storage_mb": 4},
         },
-        "weights": {"infomaniak:big": 5},
+        "prices": {"infomaniak:big": {"input": 1, "output": 5}},
     }
-    assert admin.put("/admin/plans", json=body).json() == {
-        **body,
-        "weights": {"infomaniak:big": 5.0},
-    }
-    body["weights"] = {}
-    assert admin.put("/admin/plans", json=body).json()["weights"] == {}
-    bad = {**body, "limits": {"free": {"ai_tokens": -1, "storage_mb": 0}}}
+    got = admin.put("/admin/plans", json=body).json()
+    assert got["limits"] == body["limits"]
+    assert got["prices"]["infomaniak:big"] == {"input": 1.0, "output": 5.0}
+    assert "infomaniak:moonshotai/Kimi-K2.6" in got["prices"]  # defaults are listed too
+    kimi = {"infomaniak:moonshotai/Kimi-K2.6": {"input": 0.5, "output": 2.5}}
+    got = admin.put("/admin/plans", json={**body, "prices": kimi}).json()
+    assert got["prices"]["infomaniak:moonshotai/Kimi-K2.6"] == {"input": 0.5, "output": 2.5}
+    bad_price = {**body, "prices": {"m": {"input": -1, "output": 1}}}
+    assert admin.put("/admin/plans", json=bad_price).status_code == 422
+    bad = {**body, "limits": {"free": {"ai_credit": -1, "storage_mb": 0}}}
     assert admin.put("/admin/plans", json=bad).status_code == 422
 
 
@@ -234,7 +259,7 @@ def test_admin_usage_export(admin: TestClient, session: Session, test_user: User
     rows = {r["username"]: r for r in admin.get("/admin/usage").json()}
     mine = rows[test_user.username]
     assert (mine["requests"], mine["input_tokens"], mine["cost"]) == (2, 15, 15)
-    assert mine["ai_allowance"] == config.FREE_AI_TOKENS
+    assert mine["ai_allowance"] == config.FREE_AI_CREDIT
     january = {r["username"]: r for r in admin.get("/admin/usage?month=2026-01").json()}
     assert january[test_user.username]["cost"] == 7
     assert admin.get("/admin/usage?month=2026-13").status_code == 422
@@ -279,7 +304,7 @@ def test_grant_tokens_adds_to_the_account(admin: TestClient, session: Session, t
     with pytest.raises(HTTPException):
         plans.check_ai_allowance(user, session)
 
-    resp = admin.post(f"/users/{test_user.id}/grant", json={"tokens": 50})
+    resp = admin.post(f"/users/{test_user.id}/grant", json={"amount": 50})
     assert resp.status_code == 200
     assert (resp.json()["ai_used"], resp.json()["ai_allowance"]) == (130, 180)
     plans.check_ai_allowance(_db_user(session, test_user), session)  # unblocked
@@ -290,13 +315,13 @@ def test_grant_tokens_adds_to_the_account(admin: TestClient, session: Session, t
     assert (mine["cost"], mine["granted"]) == (0, 50)
     assert (mine["ai_used"], mine["ai_allowance"]) == (130, 180)
 
-    assert admin.post("/users/9999/grant", json={"tokens": 5}).status_code == 404
-    assert admin.post(f"/users/{test_user.id}/grant", json={"tokens": 0}).status_code == 422
+    assert admin.post("/users/9999/grant", json={"amount": 5}).status_code == 404
+    assert admin.post(f"/users/{test_user.id}/grant", json={"amount": 0}).status_code == 422
 
 
 def test_completion_estimates_median_of_recent_runs_else_a_guess(session):
     session.add(Setting(key="model_complete", value="m"))
-    session.add(Setting(key=plans.WEIGHTS_KEY, value='{"m": 2.0}'))
+    session.add(Setting(key=plans.PRICES_KEY, value='{"m": {"input": 1, "output": 3}}'))
     user = User(username="u", email="u@example.com", password="x")
     session.add(user)
     session.commit()
@@ -309,9 +334,9 @@ def test_completion_estimates_median_of_recent_runs_else_a_guess(session):
     session.commit()
     estimates = plans.completion_estimates(session)
     assert estimates["quick"] == 20  # median of this model's runs
-    # Too few runs: the guess, weighted.
-    assert estimates["standard"] == plans.COMPLETE_TOKENS_GUESS["standard"] * 2
-    assert estimates["detailed"] == plans.COMPLETE_TOKENS_GUESS["detailed"] * 2
+    # Too few runs: the guess, priced (15 % output at 3, the rest at 1).
+    assert estimates["standard"] == 50_000 * 0.85 + 50_000 * 0.15 * 3
+    assert estimates["detailed"] == 120_000 * 0.85 + 120_000 * 0.15 * 3
     assert plans.usage_summary(user, session).ai_run_estimates == estimates
 
 

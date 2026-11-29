@@ -20,6 +20,12 @@ const COLUMNS: (keyof UsageRow)[] = [
 	'storage_limit'
 ];
 
+// Money columns are µCHF in the API; the CSV gives francs.
+const MONEY = new Set<keyof UsageRow>(['cost', 'granted', 'ai_used', 'ai_allowance']);
+const header = (c: keyof UsageRow) => (MONEY.has(c) ? `${c}_chf` : c);
+const value = (r: UsageRow, c: keyof UsageRow) =>
+	MONEY.has(c) ? (Number(r[c]) / 1_000_000).toFixed(6) : r[c];
+
 /** The admin usage table for a month (`?month=YYYY-MM`, default this one) as CSV. */
 export const GET: RequestHandler = async ({ url, cookies, fetch }) => {
 	const token = cookies.get('access_token');
@@ -30,8 +36,8 @@ export const GET: RequestHandler = async ({ url, cookies, fetch }) => {
 	if (!res.ok) error(res.status, 'Usage unavailable');
 	const rows: UsageRow[] = await res.json();
 	const lines = [
-		COLUMNS.join(','),
-		...rows.map((r) => COLUMNS.map((c) => csvCell(r[c])).join(','))
+		COLUMNS.map(header).join(','),
+		...rows.map((r) => COLUMNS.map((c) => csvCell(value(r, c))).join(','))
 	];
 	const name = `scoreguide-usage-${valid ? month : 'current'}.csv`;
 	return new Response(lines.join('\n') + '\n', {

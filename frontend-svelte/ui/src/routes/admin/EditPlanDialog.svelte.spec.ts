@@ -16,7 +16,7 @@ function makeUser(overrides: Partial<AdminUser> = {}): AdminUser {
 		plan: 'pro',
 		last_login: null,
 		score_count: 0,
-		ai_allowance: 1234000,
+		ai_allowance: 1_234_000,
 		storage_limit_mb: null,
 		...overrides
 	};
@@ -32,15 +32,15 @@ describe('EditPlanDialog.svelte', () => {
 		render(EditPlanDialog, { open: true, user: makeUser() });
 		await expect.element(page.getByText('Plan for alice')).toBeInTheDocument();
 		await expect.element(page.getByLabelText('Plan', { exact: true })).toHaveValue('pro');
-		await expect.element(page.getByLabelText('AI tokens included (thousands)')).toHaveValue(1234);
+		await expect.element(page.getByLabelText('AI credit included (CHF)')).toHaveValue(1.234);
 		await expect.element(page.getByLabelText('Storage (MB)')).toHaveValue(null);
 	});
 });
 
 describe('EditPlanDialog.svelte top-up', () => {
-	it('offers a token top-up', async () => {
+	it('offers a credit top-up', async () => {
 		render(EditPlanDialog, { open: true, user: makeUser() });
-		await expect.element(page.getByLabelText('Add AI tokens (thousands)')).toBeInTheDocument();
+		await expect.element(page.getByLabelText('Add AI credit (CHF)')).toBeInTheDocument();
 		await expect
 			.element(page.getByRole('button', { name: 'Add', exact: true }))
 			.toBeInTheDocument();
