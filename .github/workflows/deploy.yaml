@@ -136,3 +136,10 @@ jobs:
             # deploy doesn't wait for it; later runs skip PDFs that have one.
             docker exec -d --workdir /app/backend backend nice -n 19 python -m app.thumbnails backfill \
               || echo "thumbnail backfill skipped (see error above)"
+            # Each build leaves the previous images behind (about 1-2 GB per
+            # deploy). Remove untagged images and stopped containers older than a
+            # day; never volumes (databases) or images a container still uses, so
+            # the other projects on this box are safe. Niced, after the deploy.
+            nice -n 19 docker container prune -f --filter until=24h || true
+            nice -n 19 docker image prune -f || true
+            df -h / | tail -1
