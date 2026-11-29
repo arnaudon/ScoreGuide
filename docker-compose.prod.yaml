@@ -6,8 +6,13 @@ x-logging: &logging
     max-size: "10m"
     max-file: "3"
 
+# Memory caps (mem_limit), about 3-8x what each uses: a runaway container is
+# killed and restarted alone instead of swapping the whole VPS (shared with
+# GardenAI) to a halt. The backend gets the most: it renders PDF pages for the
+# table of contents and thumbnails and holds uploads (up to MAX_PDF_MB).
 services:
   db:
+    mem_limit: 1g
     restart: always
     environment:
       # Required in prod (deploy.yaml writes it from the secret): never the
@@ -15,6 +20,7 @@ services:
       MCP_READONLY_PASSWORD: ${MCP_READONLY_PASSWORD:?}
 
   mcp-postgres:
+    mem_limit: 256m
     # Same command as docker-compose.yaml, minus the dev password default.
     command:
       - "--transport=sse"
@@ -24,6 +30,7 @@ services:
       - "postgresql://mcp_readonly:${MCP_READONLY_PASSWORD:?}@db:5432/${POSTGRES_DB:?}"
 
   pgbouncer:
+    mem_limit: 64m
     # Pinned by digest to the image running in prod (PgBouncer 1.25.1, an old
     # `latest` build no tag points to any more); bump on purpose.
     image: edoburu/pgbouncer@sha256:85d1e38593617af1b5f7f285e97d407e56c29939683cc7cfe4c8f6dc19f1268b
@@ -44,6 +51,7 @@ services:
       - db
 
   pgadmin:
+    mem_limit: 512m
     # Pinned by digest to the image running in prod (tag 9.13); bump on purpose.
     image: dpage/pgadmin4@sha256:d243a4bcc02d2ee6b447c601692813531d2d0fbca18b583d9f7f9658da835d81
     logging: *logging
@@ -57,6 +65,7 @@ services:
       - db
 
   db-backup:
+    mem_limit: 512m
     # schickling/postgres-backup-s3 bundles pg_dump 14.2, which refuses to dump
     # a PG16 server (version mismatch). eeshugerman/postgres-backup-s3 is the
     # maintained fork and tags images to match the server major version.
@@ -89,6 +98,7 @@ services:
       - db
 
   caddy:
+    mem_limit: 256m
     image: caddy:2-alpine
     logging: *logging
     restart: always
@@ -114,6 +124,7 @@ services:
       - web
 
   backend:
+    mem_limit: 2g
     restart: always
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@pgbouncer:5432/${POSTGRES_DB:?}
@@ -121,6 +132,7 @@ services:
       - pgbouncer
 
   frontend:
+    mem_limit: 512m
     restart: always
     environment:
       # The public origin, for SvelteKit's CSRF check on form POSTs and for
