@@ -40,7 +40,9 @@ describe('usage helpers', () => {
 	});
 
 	it('labels what is left and the plan', () => {
-		expect(aiLeftLabel({ usage })).toBe('AI: 75% left');
+		expect(aiLeftLabel({ usage: { ...usage, ai_used: 50_000, ai_allowance: 200_000 } })).toBe(
+			'AI credit: CHF 0.15 left'
+		);
 		expect(aiLeftLabel({ usage: null })).toBeUndefined();
 		expect(aiLeftLabel(null)).toBeUndefined();
 		expect(planLabel('pro')).toBe('Pro');
@@ -113,15 +115,20 @@ describe('AI effort', () => {
 	});
 });
 
-describe('token units', () => {
-	it('writes counts without a row of zeros', async () => {
-		const { formatTokens, tokensFromK } = await import('./usage.js');
+describe('money and token units', () => {
+	it('writes francs with enough decimals for one run', async () => {
+		const { formatChf, microFromChf, formatTokens } = await import('./usage.js');
+		expect(formatChf(2_500_000)).toBe('CHF 2.50');
+		expect(formatChf(120_000)).toBe('CHF 0.12');
+		expect(formatChf(7_164)).toBe('CHF 0.007');
+		expect(formatChf(300)).toBe('< CHF 0.001');
+		expect(formatChf(0)).toBe('CHF 0.00');
+		expect(microFromChf('0.10')).toBe(100_000);
+		expect(microFromChf(' 2,5 ')).toBe(2_500_000);
+		expect(microFromChf('')).toBeNull();
+		expect(microFromChf('abc')).toBeNaN();
 		expect(formatTokens(200000)).toBe('200k');
 		expect(formatTokens(1500000)).toBe('1.5M');
 		expect(formatTokens(850)).toBe('850');
-		expect(tokensFromK('200')).toBe(200000);
-		expect(tokensFromK(' 2.5 ')).toBe(2500);
-		expect(tokensFromK('')).toBeNull();
-		expect(tokensFromK('abc')).toBeNaN();
 	});
 });

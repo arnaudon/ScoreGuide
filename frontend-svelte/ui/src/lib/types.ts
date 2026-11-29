@@ -1,3 +1,4 @@
+import type { ModelPrice } from './modelPrices.js';
 /**
  * TypeScript mirrors of the Python response/table models in `shared/shared/`.
  * Hand-maintained subset covering what the Svelte app actually consumes; if
@@ -139,14 +140,14 @@ export interface User {
 	usage?: UsageSummary | null;
 }
 
-/** Matches `shared.usage.UsageSummary`. Storage in bytes; AI in weighted tokens used of all received. */
+/** Matches `shared.usage.UsageSummary`. Storage in bytes; AI credit in µCHF used of all received. */
 export interface UsageSummary {
 	plan: string;
 	ai_used: number;
 	ai_allowance: number;
 	storage_used: number;
 	storage_limit: number;
-	/** Weighted tokens one AI completion costs at each effort (quick / standard / detailed). */
+	/** µCHF one AI completion costs at each effort (quick / standard / detailed). */
 	ai_run_estimates?: Record<string, number>;
 	/** Efforts the plan includes (detailed is Pro only); empty or missing = all. */
 	ai_efforts?: string[];
@@ -161,14 +162,16 @@ export interface AdminUser extends User {
 
 /** Matches `app.plans.PlanLimits`. */
 export interface PlanLimits {
-	ai_tokens: number;
+	/** µCHF included once. */
+	ai_credit: number;
 	storage_mb: number;
 }
 
 /** Matches `app.plans.PlanSettings`. */
 export interface PlanSettings {
 	limits: Record<'free' | 'pro', PlanLimits>;
-	weights: Record<string, number>;
+	/** CHF per 1M tokens, every priced model (defaults included). */
+	prices: Record<string, ModelPrice>;
 }
 
 /** Matches `app.plans.UsageRow`: one user's month, the billing export. */
@@ -180,10 +183,11 @@ export interface UsageRow {
 	requests: number;
 	input_tokens: number;
 	output_tokens: number;
+	/** µCHF that month's AI use cost. */
 	cost: number;
-	/** Tokens an admin added to the account that month. */
+	/** µCHF an admin added to the account that month. */
 	granted: number;
-	/** Totals so far (not just that month): tokens used and received. */
+	/** Totals so far (not just that month), µCHF: credit used and received. */
 	ai_used: number;
 	ai_allowance: number;
 	storage_used: number;

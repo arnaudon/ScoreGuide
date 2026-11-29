@@ -40,7 +40,10 @@ describe('GET /admin/usage.csv', () => {
 		expect(res.headers.get('Content-Disposition')).toContain('scoreguide-usage-2026-11.csv');
 		const [header, line] = (await res.text()).trim().split('\n');
 		expect(header.split(',')).toHaveLength(13);
-		expect(line).toBe('1,"ann, ""the"" pianist",,pro,3,100,20,120,0,500,5000,10,20');
+		expect(header).toContain('cost_chf,granted_chf,ai_used_chf,ai_allowance_chf');
+		expect(line).toBe(
+			'1,"ann, ""the"" pianist",,pro,3,100,20,0.000120,0.000000,0.000500,0.005000,10,20'
+		);
 	});
 
 	it('ignores a bad month and refuses without a login or admin rights', async () => {

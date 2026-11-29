@@ -231,14 +231,14 @@ def test_complete_score_provider_errors_are_explained(
 def test_run_token_limit_is_what_the_account_has_left(
     client: TestClient, session, test_user: User, monkeypatch: pytest.MonkeyPatch
 ):
-    """A run can't spend more (real) tokens than the weighted tokens left."""
+    """A run can't spend more tokens than the credit left pays at the dearer price."""
     from app import config
 
     db_user = session.get(User, test_user.id)
     db_user.ai_allowance = 1000
     session.add(db_user)
     session.add(AIUsage(user_id=test_user.id, feature="agent", model="test", cost=400))
-    session.add(Setting(key=plans.WEIGHTS_KEY, value='{"test": 2}'))
+    session.add(Setting(key=plans.PRICES_KEY, value='{"test": {"input": 1, "output": 2}}'))
     session.commit()
     limits = []
 
@@ -313,10 +313,10 @@ def test_imslp_agent_error(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     assert client.post("/imslp_agent", json={"prompt": "whatever"}).status_code == 500
 
 
-def test_main_agent_logs_weighted_usage(
+def test_main_agent_logs_what_the_run_cost(
     client: TestClient, session, test_user: User, monkeypatch: pytest.MonkeyPatch
 ):
-    session.add(Setting(key=plans.WEIGHTS_KEY, value='{"test": 2.5}'))
+    session.add(Setting(key=plans.PRICES_KEY, value='{"test": {"input": 2, "output": 5}}'))
     session.commit()
 
     async def fake_run_agent(_prompt, deps, message_history=None, model=None, usage=None):
@@ -329,7 +329,9 @@ def test_main_agent_logs_weighted_usage(
 
     assert resp.status_code == 200
     assert resp.json()["response"]["response"] == "play this one"
-    assert [(r.feature, r.cost) for r in _logged(session, test_user.id)] == [("agent", 300)]
+    assert [(r.feature, r.cost) for r in _logged(session, test_user.id)] == [
+        ("agent", 300)
+    ]  # 100 x 2 + 20 x 5
 
 
 def test_main_agent_error(client: TestClient, monkeypatch: pytest.MonkeyPatch):
@@ -360,7 +362,7 @@ def test_agent_endpoint_blocks_when_allowance_used(
     resp = client.post("/agent", json={"prompt": "p", "deps": '{"scores": []}'})
 
     assert resp.status_code == 403
-    assert "AI tokens" in resp.json()["detail"]
+    assert "AI credit" in resp.json()["detail"]
     assert called is False
 
     # Admins are never blocked.

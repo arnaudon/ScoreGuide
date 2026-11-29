@@ -32,11 +32,12 @@ SCORE_RATE_LIMIT = os.getenv("SCORE_RATE_LIMIT", "30/minute")
 MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "2000"))
 # "Download my data" (GET /user/export) reads every PDF of the account.
 EXPORT_RATE_LIMIT = os.getenv("EXPORT_RATE_LIMIT", "3/hour")
-# Default plan limits (the admin page overrides them): AI tokens included once
-# (weighted; admins add more by hand), and storage in MB. See app.plans.
-FREE_AI_TOKENS = int(os.getenv("FREE_AI_TOKENS", "200000"))
+# Default plan limits (the admin page overrides them): AI credit included once
+# (admins add more by hand), and storage in MB. See app.plans.
+# AI credit included in each plan, in µCHF (set in CHF: FREE_AI_CREDIT_CHF=0.10).
+FREE_AI_CREDIT = round(float(os.getenv("FREE_AI_CREDIT_CHF", "0.10")) * 1_000_000)
 FREE_STORAGE_MB = int(os.getenv("FREE_STORAGE_MB", "500"))
-PRO_AI_TOKENS = int(os.getenv("PRO_AI_TOKENS", "5000000"))
+PRO_AI_CREDIT = round(float(os.getenv("PRO_AI_CREDIT_CHF", "2.50")) * 1_000_000)
 PRO_STORAGE_MB = int(os.getenv("PRO_STORAGE_MB", "10000"))
 # Cost caps for one AI request (one credit): the length of each model answer,
 # the number of model calls in one run (tool round-trips, retries) and the
