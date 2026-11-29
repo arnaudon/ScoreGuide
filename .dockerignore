@@ -20,21 +20,21 @@
 !shared/shared
 
 # Dockerfile.frontend
-!frontend/ui
+!frontend
 
 # Re-excluded inside the allowed folders (rules below win over the ones above).
 **/__pycache__
 **/*.pyc
 **/.env
 **/.env.*
-frontend/ui/node_modules
-frontend/ui/.svelte-kit
-frontend/ui/build
-frontend/ui/dist
-frontend/ui/test-results
-frontend/ui/playwright-report
-frontend/ui/e2e
-frontend/ui/static/pdfjs
-frontend/ui/src/lib/paraglide
-frontend/ui/project.inlang/cache
-frontend/ui/vite.config.ts.timestamp-*
+frontend/node_modules
+frontend/.svelte-kit
+frontend/build
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+frontend/e2e
+frontend/static/pdfjs
+frontend/src/lib/paraglide
+frontend/project.inlang/cache
+frontend/vite.config.ts.timestamp-*

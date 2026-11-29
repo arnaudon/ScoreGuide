@@ -23,7 +23,7 @@ services:
     ports:
       - '3000:3000'
     volumes:
-      - ./frontend/ui:/app
+      - ./frontend:/app
       - /app/node_modules
       - ./shared:/app/shared
     environment:

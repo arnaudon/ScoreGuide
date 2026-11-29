@@ -1,6 +1,6 @@
 # Svelte app (SvelteKit 5, adapter-node)
 
-Loaded when working under `frontend/ui/`. Stack-wide rules (i18n, vocabulary, AI optional) are in the root `CLAUDE.md`. Svelte 5 runes; vitest specs next to the file (`npm run test:unit`: node + playwright-chromium projects), e2e with Playwright.
+Loaded when working under `frontend/`. Stack-wide rules (i18n, vocabulary, AI optional) are in the root `CLAUDE.md`. Svelte 5 runes; vitest specs next to the file (`npm run test:unit`: node + playwright-chromium projects), e2e with Playwright.
 
 ## Server side & security
 

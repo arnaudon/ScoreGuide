@@ -40,7 +40,7 @@ catalogue.
 |---|---|
 | [`backend/`](backend/) | FastAPI service: API, agents, auth, plans, table-of-contents jobs |
 | [`shared/`](shared/) | SQLModel tables and response models used by the backend |
-| [`frontend/ui/`](frontend/ui/) | The SvelteKit app served at scoreguide.ch |
+| [`frontend/`](frontend/) | The SvelteKit app served at scoreguide.ch |
 | `infrastructure/` | Terraform and setup script for the VPS, the read-only SQL role |
 | `caddy/`, `postgres-init/` | Reverse proxy config, database bootstrap |
 
@@ -59,7 +59,7 @@ docker compose up --build
 ./backend/scripts/run.sh
 
 # Frontend only
-cd frontend/ui && npm ci && npm run dev
+cd frontend && npm ci && npm run dev
 ```
 
 Without AI credentials the agents use pydantic-ai's test model. Real models are set on the admin
@@ -78,7 +78,7 @@ uv run --frozen ruff check backend
 uv run --frozen --directory backend mypy .
 
 # Svelte
-cd frontend/ui
+cd frontend
 npm run build && npm run check && npm run lint
 npx vitest --run          # node and browser (Chromium) projects
 npx playwright test       # end-to-end, against a stub backend
