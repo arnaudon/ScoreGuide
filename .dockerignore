@@ -19,22 +19,22 @@
 !shared/README.md
 !shared/shared
 
-# Dockerfile.frontend-svelte
-!frontend-svelte/ui
+# Dockerfile.frontend
+!frontend/ui
 
 # Re-excluded inside the allowed folders (rules below win over the ones above).
 **/__pycache__
 **/*.pyc
 **/.env
 **/.env.*
-frontend-svelte/ui/node_modules
-frontend-svelte/ui/.svelte-kit
-frontend-svelte/ui/build
-frontend-svelte/ui/dist
-frontend-svelte/ui/test-results
-frontend-svelte/ui/playwright-report
-frontend-svelte/ui/e2e
-frontend-svelte/ui/static/pdfjs
-frontend-svelte/ui/src/lib/paraglide
-frontend-svelte/ui/project.inlang/cache
-frontend-svelte/ui/vite.config.ts.timestamp-*
+frontend/ui/node_modules
+frontend/ui/.svelte-kit
+frontend/ui/build
+frontend/ui/dist
+frontend/ui/test-results
+frontend/ui/playwright-report
+frontend/ui/e2e
+frontend/ui/static/pdfjs
+frontend/ui/src/lib/paraglide
+frontend/ui/project.inlang/cache
+frontend/ui/vite.config.ts.timestamp-*

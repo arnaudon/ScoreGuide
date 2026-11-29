@@ -40,13 +40,13 @@ repos:
       - id: svelte-check
         name: svelte-check
         language: system
-        files: ^frontend-svelte/ui/.*\.(ts|svelte|js)$
-        entry: bash -c 'cd frontend-svelte/ui && npm run check'
+        files: ^frontend/ui/.*\.(ts|svelte|js)$
+        entry: bash -c 'cd frontend/ui && npm run check'
         pass_filenames: false
 
       - id: svelte-lint
         name: svelte-lint
         language: system
-        files: ^frontend-svelte/ui/.*\.(ts|svelte|js)$
-        entry: bash -c 'cd frontend-svelte/ui && npm run lint'
+        files: ^frontend/ui/.*\.(ts|svelte|js)$
+        entry: bash -c 'cd frontend/ui && npm run lint'
         pass_filenames: false

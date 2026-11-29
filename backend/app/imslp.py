@@ -19,6 +19,7 @@ import contextlib
 import html
 import json
 import logging
+import math
 import os
 import re
 import threading
@@ -92,7 +93,7 @@ class ImslpClient:
         self.http = http or httpx.Client(
             headers={"User-Agent": USER_AGENT}, timeout=60, follow_redirects=True
         )
-        self._last = 0.0
+        self._last = -math.inf  # the first request never waits, even on a freshly booted machine
 
     def get_json(self, url: str, params: dict[str, Any] | None = None) -> Any:
         """GET ``url`` as JSON, waiting between requests and backing off on errors."""
