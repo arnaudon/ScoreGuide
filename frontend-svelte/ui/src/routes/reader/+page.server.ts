@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {
 	const token = cookies.get('access_token');
@@ -16,4 +16,12 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	}
 
 	return {};
+};
+
+export const actions: Actions = {
+	/** The last tab was closed: the reader opens empty next time. */
+	close: async ({ cookies }) => {
+		cookies.delete('last_score_id', { path: '/' });
+		return {};
+	}
 };

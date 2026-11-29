@@ -161,7 +161,7 @@ describe('set_user_plan action', () => {
 		expect(fetch.mock.calls[0][0]).toContain('/users/7/plan');
 		expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({
 			plan: 'pro',
-			ai_allowance: 500,
+			ai_allowance: 500000,
 			storage_limit_mb: null
 		});
 		expect(result).toEqual({ formId: 'plan', success: true });
@@ -199,8 +199,8 @@ describe('set_plans action', () => {
 		expect(await call(FIELDS, fetch)).toEqual({ formId: 'plans', success: true });
 		expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({
 			limits: {
-				free: { ai_tokens: 100, storage_mb: 200 },
-				pro: { ai_tokens: 300, storage_mb: 400 }
+				free: { ai_tokens: 100000, storage_mb: 200 },
+				pro: { ai_tokens: 300000, storage_mb: 400 }
 			},
 			weights: { 'infomaniak:big': 5 }
 		});
@@ -408,9 +408,9 @@ describe('grant_tokens action', () => {
 		cookies = makeCookies({ access_token: 'tok' })
 	) => actions.grant_tokens(event({ request: fakeRequest(fields), cookies, fetch }));
 
-	it('posts a whole number of tokens', async () => {
+	it('posts the thousands typed as tokens', async () => {
 		const fetch = makeFetch();
-		expect(await call({ user_id: '7', tokens: ' 5000 ' }, fetch)).toEqual({
+		expect(await call({ user_id: '7', tokens: ' 5 ' }, fetch)).toEqual({
 			formId: 'grant',
 			success: true
 		});
@@ -419,7 +419,7 @@ describe('grant_tokens action', () => {
 	});
 
 	it('refuses bad input, a missing token and backend errors', async () => {
-		for (const tokens of ['', '0', '-5', '1.5', 'abc']) {
+		for (const tokens of ['', '0', '-5', '0.0001', 'abc']) {
 			expect(await call({ user_id: '7', tokens })).toMatchObject({ status: 400 });
 		}
 		expect(await call({ user_id: 'x', tokens: '5' })).toMatchObject({ status: 400 });

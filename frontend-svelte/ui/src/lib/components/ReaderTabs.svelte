@@ -54,22 +54,38 @@
 		untrack(() => save(shown ? openTab(tabs, shown) : closeTab(tabs, id).tabs));
 	});
 
-	function close(id: number) {
+	async function close(id: number) {
 		const { tabs: rest, next } = closeTab(tabs, id);
 		save(rest);
 		if (id !== currentId) return;
-		if (next) goto(resolve('/reader/[id]', { id: String(next.id) }));
-		else goto(resolve('/db-viewer'));
+		if (next) return goto(resolve('/reader/[id]', { id: String(next.id) }));
+		// The last tab: forget the last score, then show the empty reader.
+		try {
+			await fetch('/reader?/close', {
+				method: 'POST',
+				body: new FormData(),
+				headers: { 'x-sveltekit-action': 'true' }
+			});
+		} catch {
+			// The reader button may reopen it; nothing worse.
+		}
+		await goto(resolve('/reader'));
 	}
 </script>
 
 {#if tabs.length}
-	<nav aria-label={m.reader_tabs()} class="-mx-1 flex min-w-0 items-end gap-1 overflow-x-auto px-1">
+	<!-- Like browser tabs: each takes up to 14rem and they shrink together as
+	     more open (the active one stays readable); scrolls only past that. -->
+	<nav
+		aria-label={m.reader_tabs()}
+		class="-mx-1 flex w-full min-w-0 items-end gap-0.5 overflow-x-auto px-1"
+	>
 		{#each tabs as tab (tab.id)}
 			{@const active = tab.id === currentId}
 			<div
 				class={[
-					'group flex max-w-56 min-w-0 shrink-0 items-center rounded-t-md border border-b-0 text-sm transition-colors',
+					'group flex min-w-0 basis-56 items-center rounded-t-md border border-b-0 text-sm transition-colors',
+					active ? 'min-w-28 shrink-[0.5]' : 'min-w-14 shrink',
 					active
 						? 'bg-card text-foreground shadow-card'
 						: 'text-muted-foreground hover:bg-accent hover:text-accent-foreground border-transparent'
@@ -79,17 +95,25 @@
 					href={resolve('/reader/[id]', { id: String(tab.id) })}
 					aria-current={active ? 'page' : undefined}
 					title={`${tab.title} — ${tab.composer}`}
-					class="min-w-0 truncate py-1.5 pr-1 pl-3"
+					class="min-w-0 flex-1 truncate py-1.5 pr-1 pl-2.5"
 				>
 					<span class={active ? 'font-semibold' : ''}>{tab.title}</span>
-					<span class="text-muted-foreground hidden sm:inline">· {tab.composer}</span>
+					{#if tabs.length <= 3}
+						<span class="text-muted-foreground hidden sm:inline">· {tab.composer}</span>
+					{/if}
 				</a>
 				<button
 					type="button"
 					onclick={() => close(tab.id)}
 					aria-label={m.tab_close({ title: tab.title })}
 					title={m.tab_close({ title: tab.title })}
-					class="hover:bg-muted mr-1 inline-flex size-6 shrink-0 items-center justify-center rounded-sm"
+					class={[
+						'hover:bg-muted mr-1 inline-flex size-6 shrink-0 items-center justify-center rounded-sm',
+						// Narrow inactive tabs show their close button on hover, like a browser.
+						!active &&
+							tabs.length > 4 &&
+							'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+					]}
 				>
 					<X class="size-3.5" />
 				</button>
