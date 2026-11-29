@@ -14,60 +14,70 @@
 	let {
 		score,
 		canEdit = true,
+		showComposer = true,
 		onDetails,
 		onFavorite
 	}: {
 		score: Score;
 		canEdit?: boolean;
+		/** Off under a composer heading, which already names them. */
+		showComposer?: boolean;
 		onDetails: (id: number) => void;
 		onFavorite: (id: number, value: boolean) => void;
 	} = $props();
 
-	const badges = $derived(
-		[
-			score.collection ? m.label_collection() : '',
-			score.period ? periodLabel(score.period) : '',
-			score.form ? formLabel(score.form) : score.genre ? genreLabel(score.genre) : '',
-			score.key ? keyLabel(score.key) : ''
-		].filter(Boolean)
-	);
-	const details = $derived(
-		[score.instrumentation, score.year ? String(score.year) : ''].filter(Boolean).join(' · ')
-	);
+	const badges = $derived([
+		...new Set(
+			[
+				score.collection ? m.label_collection() : '',
+				score.period ? periodLabel(score.period) : '',
+				score.form ? formLabel(score.form) : score.genre ? genreLabel(score.genre) : '',
+				score.key ? keyLabel(score.key) : '',
+				score.instrumentation ?? ''
+			].filter(Boolean)
+		)
+	]);
 </script>
 
+<!-- Compact: title, one line of tags, then the year and plays on one line. -->
 <article
-	class="bg-card shadow-card hover:border-primary/40 focus-within:ring-ring group relative flex h-full gap-3 rounded-lg border p-3 transition-colors focus-within:ring-2"
+	class="bg-card shadow-card hover:border-primary/40 focus-within:ring-ring group relative flex h-full gap-2.5 rounded-lg border p-2.5 transition-colors focus-within:ring-2"
 >
-	<ScoreThumb scoreId={score.id} hasPdf={!!score.pdf_path} class="w-16 sm:w-[4.5rem]" />
+	<ScoreThumb scoreId={score.id} hasPdf={!!score.pdf_path} class="w-12 self-start" />
 	<div class="flex min-w-0 flex-1 flex-col gap-1">
-		<span class="text-muted-foreground truncate text-xs font-medium tracking-wide uppercase">
-			{composerName(score.composer)}
-		</span>
+		{#if showComposer}
+			<span class="text-muted-foreground truncate text-xs font-medium tracking-wide uppercase">
+				{composerName(score.composer)}
+			</span>
+		{/if}
 		<a
 			href={resolve('/reader/[id]', { id: String(score.id) })}
+			title={score.title}
 			class="text-fancy-title text-foreground group-hover:text-primary line-clamp-2 leading-snug font-semibold after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
 		>
 			{score.title}
 		</a>
 		{#if badges.length}
-			<div class="flex flex-wrap gap-1">
+			<!-- One line: tags that don't fit wrap out of sight (all are in the details). -->
+			<div class="flex h-4 flex-wrap gap-1 overflow-hidden" title={badges.join(' · ')}>
 				{#each badges as badge (badge)}
 					<span
-						class="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px] leading-none"
+						class="bg-muted text-muted-foreground max-w-full truncate rounded px-1.5 py-0.5 text-[11px] leading-none"
 					>
 						{badge}
 					</span>
 				{/each}
 			</div>
 		{/if}
-		{#if details}
-			<span class="text-muted-foreground truncate text-xs">{details}</span>
-		{/if}
-		<span class="text-muted-foreground mt-auto pt-1 text-xs">
-			{score.number_of_plays
-				? m.home_played_times({ count: score.number_of_plays })
-				: m.home_never_played()}
+		<span class="text-muted-foreground mt-auto truncate text-xs">
+			{[
+				score.year ? String(score.year) : '',
+				score.number_of_plays
+					? m.home_played_times({ count: score.number_of_plays })
+					: m.home_never_played()
+			]
+				.filter(Boolean)
+				.join(' · ')}
 		</span>
 	</div>
 	<!-- Above the stretched link, so they don't open the reader. -->

@@ -83,7 +83,7 @@
 	});
 </script>
 
-<div class="flex flex-col gap-5">
+<div class="flex flex-col gap-4">
 	{#if chips.length || difficulty || plays !== null}
 		<div class="flex flex-wrap items-start gap-2">
 			<ul class="flex flex-1 flex-wrap gap-1.5" aria-label={m.score_details()}>
@@ -123,7 +123,7 @@
 	{/if}
 
 	{#if facts.length || interpreters.length}
-		<dl class="grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg border p-4 sm:grid-cols-2">
+		<dl class="grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg border p-3 sm:grid-cols-2">
 			{#each facts as fact (fact.label)}
 				<div class="min-w-0">
 					<dt class="text-muted-foreground text-xs font-medium tracking-wide uppercase">

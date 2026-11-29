@@ -20,7 +20,9 @@ async function sortByTitle(page: Page) {
 }
 
 test.describe('library', () => {
-	test.use({ viewport: { width: 1280, height: 900 } });
+	// Short enough that the first 30 (compact) cards reach well past the
+	// screen and the list's 400px look-ahead, so it only grows once scrolled.
+	test.use({ viewport: { width: 1280, height: 500 } });
 
 	test('grows on scroll, searches, filters and sorts', async ({ page }) => {
 		await login(page);

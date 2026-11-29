@@ -440,7 +440,7 @@
 
 	let lastVisible = $derived(visible.length ? visible[visible.length - 1] : 0);
 	const btn =
-		'inline-flex size-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-40';
+		'inline-flex size-9 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-40';
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -467,7 +467,7 @@
 		<!-- Absolutely positioned so its measured size never depends on the
 		     pages inside it (which are sized from that measurement). -->
 		<div
-			class="absolute inset-2 flex items-center justify-center"
+			class="absolute inset-1.5 flex items-center justify-center"
 			style:gap="{GAP}px"
 			bind:clientWidth={stageW}
 			bind:clientHeight={stageH}
@@ -540,13 +540,13 @@
 			'pointer-events-none z-20 flex justify-center px-3 transition-opacity duration-300',
 			// Below the pages normally; floating (and auto-hiding) in full
 			// screen so the music gets the whole screen.
-			fullscreen ? 'absolute inset-x-0 bottom-3' : 'shrink-0 pb-2',
+			fullscreen ? 'absolute inset-x-0 bottom-3' : 'shrink-0 pb-1.5',
 			controlsVisible ? 'opacity-100' : 'opacity-0'
 		]}
 		inert={!controlsVisible}
 	>
 		<div
-			class="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-3xl bg-black/70 px-2 py-1 shadow-lg backdrop-blur"
+			class="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-0.5 rounded-3xl bg-black/70 px-1.5 py-0.5 shadow-lg backdrop-blur"
 		>
 			{#if contents}
 				<button

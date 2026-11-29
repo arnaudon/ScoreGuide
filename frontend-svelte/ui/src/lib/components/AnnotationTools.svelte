@@ -36,7 +36,7 @@
 	} = $props();
 
 	const btn =
-		'inline-flex size-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-40 aria-pressed:bg-white aria-pressed:text-neutral-900';
+		'inline-flex size-9 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-40 aria-pressed:bg-white aria-pressed:text-neutral-900';
 
 	function onKeydown(e: KeyboardEvent) {
 		if (!tool || isTypingTarget(e.target, e.key)) return;
