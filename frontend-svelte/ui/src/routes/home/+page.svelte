@@ -89,7 +89,7 @@
 	}
 </script>
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-8 pb-8">
+<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-4">
 	{#if data.hasScores === false}
 		<div
 			class="border-border bg-muted/50 text-muted-foreground mb-4 rounded-md border border-dashed p-4 text-center text-sm"
@@ -105,9 +105,9 @@
 	{/if}
 	<!-- The assistant has a fixed height (the conversation scrolls inside), so
 	     asking questions never pushes the rest of the page down. -->
-	<div class="grid gap-6 lg:grid-cols-5">
+	<div class="grid gap-4 lg:grid-cols-5">
 		<section
-			class="bg-card shadow-card flex h-[30rem] min-w-0 flex-col rounded-lg border p-4 sm:p-5 lg:h-[34rem] {data.isDemo
+			class="bg-card shadow-card flex h-[26rem] min-w-0 flex-col rounded-lg border p-4 sm:p-5 lg:h-[28rem] {data.isDemo
 				? 'lg:col-span-5'
 				: 'lg:col-span-3'}"
 		>
@@ -193,7 +193,7 @@
 		</section>
 		{#if !data.isDemo}
 			<section
-				class="bg-card shadow-card flex min-w-0 flex-col gap-2 rounded-lg border p-4 sm:p-5 lg:col-span-2 lg:h-[34rem]"
+				class="bg-card shadow-card flex min-w-0 flex-col gap-2 rounded-lg border p-4 sm:p-5 lg:col-span-2 lg:h-[28rem]"
 				aria-labelledby="imslp-home-title"
 			>
 				<h2 id="imslp-home-title" class="text-foreground font-semibold">{m.imslp_home_title()}</h2>
@@ -225,9 +225,12 @@
 		{/if}
 	</div>
 	{#if summary.total}
-		<section aria-labelledby="home-continue" class="flex flex-col gap-3">
+		<section aria-labelledby="home-continue" class="flex flex-col gap-2">
 			<div class="flex items-baseline justify-between gap-4">
-				<h2 id="home-continue" class="text-fancy-title text-foreground text-2xl font-semibold">
+				<h2
+					id="home-continue"
+					class="text-fancy-title text-foreground text-xl font-semibold sm:text-2xl"
+				>
 					{summary.continueIsRecent ? m.home_recent() : m.home_continue()}
 				</h2>
 				<a href={resolve('/db-viewer')} class="text-primary text-sm font-medium hover:underline">
@@ -263,27 +266,30 @@
 			</ul>
 		</section>
 
-		<section aria-labelledby="home-repertoire" class="flex flex-col gap-3">
-			<h2 id="home-repertoire" class="text-fancy-title text-foreground text-2xl font-semibold">
+		<section aria-labelledby="home-repertoire" class="flex flex-col gap-2">
+			<h2
+				id="home-repertoire"
+				class="text-fancy-title text-foreground text-xl font-semibold sm:text-2xl"
+			>
 				{m.home_repertoire()}
 			</h2>
-			<dl class="grid grid-cols-3 gap-3">
+			<dl class="grid grid-cols-3 gap-2 sm:gap-3">
 				{#each [{ label: m.home_stat_scores(), value: summary.total }, { label: m.home_stat_composers(), value: summary.composers }, summary.plays ? { label: m.home_stat_plays(), value: summary.plays } : { label: m.home_stat_periods(), value: summary.periods.length }] as stat (stat.label)}
 					<div
-						class="bg-card shadow-card flex min-w-0 flex-col-reverse rounded-lg border p-3 sm:p-4"
+						class="bg-card shadow-card flex min-w-0 flex-row-reverse flex-wrap-reverse items-baseline justify-end gap-x-2 rounded-lg border px-3 py-2 sm:px-4"
 					>
 						<dt
 							class="text-muted-foreground text-xs font-medium break-words hyphens-auto sm:text-sm"
 						>
 							{stat.label}
 						</dt>
-						<dd class="text-foreground text-2xl font-semibold tabular-nums sm:text-3xl">
+						<dd class="text-foreground text-xl font-semibold tabular-nums sm:text-2xl">
 							{stat.value}
 						</dd>
 					</div>
 				{/each}
 			</dl>
-			<div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+			<div class="grid grid-cols-1 gap-2 sm:gap-3 md:grid-cols-2">
 				<div class="bg-card shadow-card rounded-lg border p-4">
 					<h3 class="text-foreground font-semibold">{m.home_top_composers()}</h3>
 					<p class="text-muted-foreground mb-3 text-xs">

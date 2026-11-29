@@ -367,8 +367,8 @@
 	</ul>
 {/snippet}
 
-<div class="p-4 sm:p-8">
-	<Tabs.Root bind:value={tab} class="w-full gap-6">
+<div>
+	<Tabs.Root bind:value={tab} class="w-full gap-4">
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<h1 class="text-fancy-title text-foreground text-2xl font-bold">{m.database_viewer()}</h1>
 			{#if !isDemo}
@@ -379,7 +379,7 @@
 			{/if}
 		</div>
 		<Tabs.Content value="library">
-			<div class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+			<div class="grid gap-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
 				<!-- Composers: the way musicians browse. A chip below lg. -->
 				<aside class="hidden lg:block" aria-labelledby="library-composers">
 					<div class="sticky top-4 flex max-h-[calc(100vh-2rem)] flex-col gap-2">
@@ -406,7 +406,7 @@
 					</div>
 				</aside>
 
-				<div class="flex min-w-0 flex-col gap-4">
+				<div class="flex min-w-0 flex-col gap-3">
 					{#if recent.length && !filtering}
 						<section aria-labelledby="library-recent" class="flex flex-col gap-2">
 							<h2
@@ -440,19 +440,74 @@
 						</section>
 					{/if}
 
-					<div class="relative">
-						<SearchIcon
-							class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-							aria-hidden="true"
-						/>
-						<Input
-							type="search"
-							aria-label={m.library_search()}
-							placeholder={m.library_search()}
-							value={filters.query}
-							oninput={(e) => setFilters({ query: e.currentTarget.value })}
-							class="h-10 pl-9"
-						/>
+					<!-- Search, sort and view on one row (the sort wraps below on phones). -->
+					<div class="flex flex-wrap items-center gap-2">
+						<div class="relative min-w-48 flex-1">
+							<SearchIcon
+								class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+								aria-hidden="true"
+							/>
+							<Input
+								type="search"
+								aria-label={m.library_search()}
+								placeholder={m.library_search()}
+								value={filters.query}
+								oninput={(e) => setFilters({ query: e.currentTarget.value })}
+								class="h-10 pl-9"
+							/>
+						</div>
+						<div class="ml-auto flex items-center gap-1">
+							<label for="library-sort" class="sr-only">{m.sort_label()}</label>
+							<select
+								id="library-sort"
+								value={sort.key}
+								onchange={(e) => setSort(e.currentTarget.value as SortKey)}
+								class="border-input bg-background focus-visible:ring-ring h-10 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+							>
+								{#each SORTS as key (key)}
+									<option value={key}>{SORT_LABELS[key]()}</option>
+								{/each}
+							</select>
+							<Button
+								variant="ghost"
+								size="icon"
+								class="size-10"
+								aria-label={m.sort_reverse()}
+								title={m.sort_reverse()}
+								aria-pressed={sort.desc !== SORT_DESC[sort.key]}
+								onclick={() => setSort(sort.key, !sort.desc)}
+							>
+								<ArrowDownUpIcon class="size-4" />
+							</Button>
+							<div
+								class="ml-1 flex rounded-md border p-0.5"
+								role="group"
+								aria-label={m.view_list()}
+							>
+								<Button
+									variant={view === 'cards' ? 'secondary' : 'ghost'}
+									size="icon"
+									class="size-8"
+									aria-label={m.view_cards()}
+									title={m.view_cards()}
+									aria-pressed={view === 'cards'}
+									onclick={() => setView('cards')}
+								>
+									<LayoutGridIcon class="size-4" />
+								</Button>
+								<Button
+									variant={view === 'list' ? 'secondary' : 'ghost'}
+									size="icon"
+									class="size-8"
+									aria-label={m.view_list()}
+									title={m.view_list()}
+									aria-pressed={view === 'list'}
+									onclick={() => setView('list')}
+								>
+									<ListIcon class="size-4" />
+								</Button>
+							</div>
+						</div>
 					</div>
 
 					<div class="flex flex-wrap items-center gap-2">
@@ -549,59 +604,6 @@
 								{m.filter_clear()}
 							</Button>
 						{/if}
-
-						<div class="ml-auto flex items-center gap-1">
-							<label for="library-sort" class="sr-only">{m.sort_label()}</label>
-							<select
-								id="library-sort"
-								value={sort.key}
-								onchange={(e) => setSort(e.currentTarget.value as SortKey)}
-								class="border-input bg-background focus-visible:ring-ring h-8 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
-							>
-								{#each SORTS as key (key)}
-									<option value={key}>{SORT_LABELS[key]()}</option>
-								{/each}
-							</select>
-							<Button
-								variant="ghost"
-								size="icon"
-								class="size-8"
-								aria-label={m.sort_reverse()}
-								title={m.sort_reverse()}
-								aria-pressed={sort.desc !== SORT_DESC[sort.key]}
-								onclick={() => setSort(sort.key, !sort.desc)}
-							>
-								<ArrowDownUpIcon class="size-4" />
-							</Button>
-							<div
-								class="ml-1 flex rounded-md border p-0.5"
-								role="group"
-								aria-label={m.view_list()}
-							>
-								<Button
-									variant={view === 'cards' ? 'secondary' : 'ghost'}
-									size="icon"
-									class="size-7"
-									aria-label={m.view_cards()}
-									title={m.view_cards()}
-									aria-pressed={view === 'cards'}
-									onclick={() => setView('cards')}
-								>
-									<LayoutGridIcon class="size-4" />
-								</Button>
-								<Button
-									variant={view === 'list' ? 'secondary' : 'ghost'}
-									size="icon"
-									class="size-7"
-									aria-label={m.view_list()}
-									title={m.view_list()}
-									aria-pressed={view === 'list'}
-									onclick={() => setView('list')}
-								>
-									<ListIcon class="size-4" />
-								</Button>
-							</div>
-						</div>
 					</div>
 
 					{#if activeValues.length}
@@ -646,9 +648,9 @@
 							{/if}
 						</div>
 					{:else if view === 'cards'}
-						<div class="flex flex-col gap-6">
+						<div class="flex flex-col gap-5">
 							{#each groups as group (group.heading + group.scores[0].id)}
-								<section class="flex flex-col gap-3">
+								<section class="flex flex-col gap-2">
 									{#if group.heading}
 										<h3
 											class="text-fancy-title text-foreground flex items-baseline gap-2 text-lg font-semibold"
@@ -660,7 +662,7 @@
 											</span>
 										</h3>
 									{/if}
-									<ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+									<ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
 										{#each group.scores as score (score.id)}
 											<li>
 												<LibraryCard
