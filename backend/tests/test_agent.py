@@ -30,14 +30,22 @@ async def test_get_score_info():
     assert result == f"The scores infos are {scores.model_dump_json()}."
 
 
-@pytest.mark.asyncio
-async def test_get_user_name():
-    """Test get_user_name tool."""
-    ctx = MagicMock()
-    user = User(username="test_user")
-    ctx.deps = agent.Deps(user=user, scores=Scores(scores=[]))
-    result = await agent.get_user_name(ctx)
-    assert result == "test_user"
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Bonjour [user_name] !",
+        "Bonjour [Nom] !",
+        "Bonjour {{username}} !",
+        "Bonjour [ username ] !",
+    ],
+)
+def test_name_placeholders_get_the_name(text):
+    assert agent.fill_name_placeholders(text, "ann") == "Bonjour ann !"
+
+
+def test_other_brackets_stay():
+    text = "Play [the Andante] first, then [nom de la pièce]."
+    assert agent.fill_name_placeholders(text, "ann") == text
 
 
 @pytest.mark.asyncio
@@ -264,7 +272,7 @@ async def test_run_agent_history_parsing(monkeypatch):
     """Test message history parsing in run_agent."""
 
     mock_result = MagicMock()
-    mock_result.output = Response(response="success")
+    mock_result.output = Response(response="Hello [user_name]!")
     mock_result.all_messages.return_value = []
     mock_agent_run = AsyncMock(return_value=mock_result)
     mock_agent = MagicMock()
@@ -273,9 +281,11 @@ async def test_run_agent_history_parsing(monkeypatch):
 
     deps = agent.Deps(user=User(username="test"), scores=Scores(scores=[]))
     # Invalid history triggers except block and defaults to None
-    await agent.run_agent("prompt", deps, message_history="invalid_history")
+    result = await agent.run_agent("prompt", deps, message_history="invalid_history")
+    # A name placeholder the model wrote gets the user's name.
+    assert result.response.response == "Hello test!"
     mock_agent_run.assert_called_with(
-        "<user_request>\nprompt\n</user_request>",
+        "<user_profile>\nName: test\n</user_profile>\n\n<user_request>\nprompt\n</user_request>",
         model="test",
         message_history=None,
         model_settings=agent._model_settings(),

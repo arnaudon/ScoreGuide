@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import ChatText from '#lib/components/ChatText.svelte';
 	import ScoreDetailsDialog from '#lib/components/ScoreDetailsDialog.svelte';
 	import EditScoreDialog from '#lib/components/EditScoreDialog.svelte';
 	import AgentChat from '#lib/components/AgentChat.svelte';
@@ -133,7 +134,7 @@
 					store={mainAgentHistoryStore}
 				>
 					{#snippet resultSnippet({ msg })}
-						<p class="whitespace-pre-wrap">{msg.answer}</p>
+						<ChatText text={String(msg.answer ?? '')} />
 						{@const found = chatScores(msg)}
 						{#if found.length}
 							<ChatScores

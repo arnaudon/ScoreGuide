@@ -56,12 +56,15 @@ def test_prompt_carries_the_profile_as_data():
     user = User(username="ann", instrument=" piano ", music_profile=ABOUT)
     wrapped = agent._wrap_user_prompt("something easy", user)
     assert wrapped == (
-        "<user_profile>\nInstrument: piano\nAbout their music: "
+        "<user_profile>\nName: ann\nInstrument: piano\nAbout their music: "
         f"{ABOUT}\n</user_profile>\n\n<user_request>\nsomething easy\n</user_request>"
     )
     only_profile = agent._wrap_user_prompt("x", User(username="b", music_profile=ABOUT))
     assert "Instrument" not in only_profile
-    assert agent._wrap_user_prompt("x", User(username="c")) == "<user_request>\nx\n</user_request>"
+    assert agent._wrap_user_prompt("x", User(username="c")) == (
+        "<user_profile>\nName: c\n</user_profile>\n\n<user_request>\nx\n</user_request>"
+    )
+    assert agent._wrap_user_prompt("x", User(username=" ")) == "<user_request>\nx\n</user_request>"
     assert agent._wrap_user_prompt("x") == "<user_request>\nx\n</user_request>"
 
 
