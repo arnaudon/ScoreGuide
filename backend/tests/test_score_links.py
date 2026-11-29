@@ -1,8 +1,8 @@
 """Linking the library scores an assistant answer mentions."""
 
+from app.models.responses import Response
+from app.models.scores import Score, Scores
 from app.score_links import catalogue_numbers, link_scores, normalize
-from shared.responses import Response
-from shared.scores import Score, Scores
 
 LIBRARY = Scores(
     scores=[

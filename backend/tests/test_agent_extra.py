@@ -7,8 +7,8 @@ from unittest import mock
 import pytest
 
 from app import agent
-from shared.responses import FullResponse
-from shared.scores import Score
+from app.models.responses import FullResponse
+from app.models.scores import Score
 
 
 class DummyExc(Exception):

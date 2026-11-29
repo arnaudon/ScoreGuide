@@ -2,7 +2,7 @@
 
 Kimi followed "every field is a single line" for the long descriptions too
 and wrote "## History … ## Playing it - … - …" on one line: the card showed
-a wall of text. ``shared.description.reflow`` restores the lines; new
+a wall of text. ``app.models.description.reflow`` restores the lines; new
 answers go through it in the completion agent's output validator.
 
 Revision ID: b8d0f2a4c6e1
@@ -15,7 +15,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-from shared.description import reflow
+from app.models.description import reflow
 
 revision: str = "b8d0f2a4c6e1"
 down_revision: str | Sequence[str] | None = "a7c9e1b3d5f8"

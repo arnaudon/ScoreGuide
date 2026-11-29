@@ -7,8 +7,8 @@ from sqlmodel import Session
 
 from app import llm
 from app.main import app
+from app.models.settings import Setting
 from app.users import get_admin_user
-from shared.settings import Setting
 
 
 @pytest.fixture(autouse=True)

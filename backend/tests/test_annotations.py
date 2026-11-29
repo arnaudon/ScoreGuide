@@ -4,9 +4,9 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app import annotations
-from shared.annotations import Annotation
-from shared.scores import Score, Scores
-from shared.user import User
+from app.models.annotations import Annotation
+from app.models.scores import Score, Scores
+from app.models.user import User
 
 INK = {"page": 1, "data": {"kind": "ink", "points": [[0.1, 0.1], [0.2, 0.3]]}}
 NOTE_DATA = {"kind": "text", "x": 0.5, "y": 0.4, "text": "slow down"}

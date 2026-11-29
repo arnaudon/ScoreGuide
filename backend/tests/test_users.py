@@ -11,7 +11,7 @@ from sqlmodel import Session
 
 from app import config, users
 from app.main import app
-from shared.user import User
+from app.models.user import User
 
 _GET = MagicMock(method="GET")
 

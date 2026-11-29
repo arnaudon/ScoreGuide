@@ -22,12 +22,19 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.usage import RunUsage, UsageLimits
 
 from app import config, sources
+from app.models.description import HEADINGS, reflow
+from app.models.metadata import (
+    FORMS,
+    GENRES,
+    MIXED_KEY,
+    normalize_form,
+    normalize_genre,
+    normalize_key,
+)
+from app.models.responses import FullResponse, ImslpFullResponse, ImslpResponse, Response
+from app.models.scores import Difficulty, Score, Scores
+from app.models.user import User
 from app.score_links import link_scores
-from shared.description import HEADINGS, reflow
-from shared.metadata import FORMS, GENRES, MIXED_KEY, normalize_form, normalize_genre, normalize_key
-from shared.responses import FullResponse, ImslpFullResponse, ImslpResponse, Response
-from shared.scores import Difficulty, Score, Scores
-from shared.user import User
 
 if os.getenv("USE_LOGFIRE"):
     import logfire
@@ -158,12 +165,12 @@ def _profile_lines(user: User | None) -> str:
     if user is None:
         return ""
     lines = []
-    if (user.username or "").strip():
-        lines.append(f"Name: {user.username.strip()}")
-    if (user.instrument or "").strip():
-        lines.append(f"Instrument: {user.instrument.strip()}")
-    if (user.music_profile or "").strip():
-        lines.append(f"About their music: {user.music_profile.strip()}")
+    if name := (user.username or "").strip():
+        lines.append(f"Name: {name}")
+    if instrument := (user.instrument or "").strip():
+        lines.append(f"Instrument: {instrument}")
+    if profile := (user.music_profile or "").strip():
+        lines.append(f"About their music: {profile}")
     return "\n".join(lines)
 
 

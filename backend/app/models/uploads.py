@@ -4,7 +4,7 @@ from datetime import datetime
 
 from sqlmodel import Field, SQLModel
 
-from shared.usage import utcnow
+from app.models.usage import utcnow
 
 
 class Upload(SQLModel, table=True):

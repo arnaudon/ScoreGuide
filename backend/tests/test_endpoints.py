@@ -11,12 +11,12 @@ from pydantic_ai.exceptions import IncompleteToolCall, UsageLimitExceeded
 from sqlmodel import select
 
 from app import agent, main, plans
+from app.models.responses import FullResponse, ImslpFullResponse, ImslpResponse, Response
+from app.models.scores import DESCRIPTION_MAX, Score, Scores, ScoreSection
+from app.models.settings import Setting
+from app.models.usage import AIUsage
+from app.models.user import User
 from app.rate_limit import limiter
-from shared.responses import FullResponse, ImslpFullResponse, ImslpResponse, Response
-from shared.scores import DESCRIPTION_MAX, Score, Scores, ScoreSection
-from shared.settings import Setting
-from shared.usage import AIUsage
-from shared.user import User
 
 
 @pytest.fixture(autouse=True)
@@ -33,7 +33,7 @@ def _spend(usage, input_tokens=100, output_tokens=20):
     usage.requests += 1
 
 
-def _logged(session, user_id: int) -> list[AIUsage]:
+def _logged(session, user_id: int | None) -> list[AIUsage]:
     session.expire_all()
     return list(session.exec(select(AIUsage).where(AIUsage.user_id == user_id)))
 

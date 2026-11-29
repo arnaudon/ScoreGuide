@@ -1,4 +1,4 @@
-from shared.description import reflow
+from app.models.description import reflow
 
 
 def test_one_line_description_gets_its_lines_back():

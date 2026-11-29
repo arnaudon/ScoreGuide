@@ -1,6 +1,6 @@
 """test settings"""
 
-from shared.settings import Setting
+from app.models.settings import Setting
 
 
 def test_settings():

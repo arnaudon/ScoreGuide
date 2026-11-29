@@ -17,15 +17,15 @@ dev = [
 ]
 
 [tool.uv.workspace]
-members = ["backend", "shared"]
+members = ["backend"]
 
 [tool.mypy]
-mypy_path = "shared:backend"
+mypy_path = "backend"
 explicit_package_bases = true
 
 [tool.pytest.ini_options]
-pythonpath = ["backend", "shared"]
-testpaths = ["backend/tests", "shared/tests"]
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]
 asyncio_mode = "strict"
 
 [tool.ruff]
@@ -57,5 +57,5 @@ ignore = [
 "backend/app/agent.py" = ["E501", "W291", "W293"]  # trailing/long lines in LLM system prompts
 
 [tool.ruff.lint.isort]
-known-first-party = ["shared", "app"]
+known-first-party = ["app"]
 

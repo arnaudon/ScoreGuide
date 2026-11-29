@@ -7,9 +7,9 @@ import pytest
 from pydantic_ai.exceptions import IncompleteToolCall, ModelHTTPError, UsageLimitExceeded
 
 from app import agent
-from shared.responses import FullResponse, ImslpResponse, Response
-from shared.scores import Difficulty, Score, Scores
-from shared.user import User
+from app.models.responses import FullResponse, ImslpResponse, Response
+from app.models.scores import Difficulty, Score, Scores
+from app.models.user import User
 
 
 @pytest.mark.asyncio

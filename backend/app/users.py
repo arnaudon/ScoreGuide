@@ -14,15 +14,15 @@ from jwt.exceptions import InvalidTokenError
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from app import config
 from app.db import get_session
 from app.email_utils import send_email_safely
+from app.models.scores import Score
+from app.models.usage import UsageSummary
+from app.models.user import User
 from app.rate_limit import limiter
-from shared.scores import Score
-from shared.usage import UsageSummary
-from shared.user import User
 
 PASSWORD_RESET_PURPOSE = "password_reset"
 EMAIL_VERIFY_PURPOSE = "verify_email"
@@ -527,7 +527,9 @@ def get_users(_: Annotated[User, Depends(get_admin_user)], session: Session = De
     users = session.exec(select(User)).all()
     result = []
     for user in users:
-        count = session.exec(select(func.count(Score.id)).where(Score.user_id == user.id)).one()
+        count = session.exec(
+            select(func.count(col(Score.id))).where(Score.user_id == user.id)
+        ).one()
         user_dict = user.model_dump()
         user_dict["score_count"] = count
         result.append(user_dict)

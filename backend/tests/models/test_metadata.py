@@ -1,6 +1,6 @@
 import pytest
 
-from shared.metadata import (
+from app.models.metadata import (
     FORMS,
     GENRES,
     MIXED_KEY,
@@ -9,7 +9,7 @@ from shared.metadata import (
     normalize_key,
     tidy_style,
 )
-from shared.scores import ScoreCreate, ScoreUpdate
+from app.models.scores import ScoreCreate, ScoreUpdate
 
 
 @pytest.mark.parametrize(

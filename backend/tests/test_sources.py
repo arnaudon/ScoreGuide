@@ -3,7 +3,7 @@
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, ToolReturnPart
 
 from app import agent, sources
-from shared.scores import Score
+from app.models.scores import Score
 
 WIKI = "https://en.wikipedia.org/wiki/Piano_Sonata_No._8_(Beethoven)"
 

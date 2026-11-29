@@ -7,11 +7,11 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app import agent, main
+from app.models.responses import ImslpFullResponse, ImslpResponse
+from app.models.scores import Scores
+from app.models.user import User
 from app.rate_limit import limiter
 from app.users import MUSIC_PROFILE_MAX_LENGTH
-from shared.responses import ImslpFullResponse, ImslpResponse
-from shared.scores import Scores
-from shared.user import User
 
 ABOUT = "Amateur pianist, ten years of lessons. I love Debussy; sight-reading is hard for me."
 

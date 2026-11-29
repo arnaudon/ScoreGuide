@@ -1,6 +1,6 @@
 """Tests for the AI usage models."""
 
-from shared.usage import AIUsage, UsageSummary, utcnow
+from app.models.usage import AIUsage, UsageSummary, utcnow
 
 
 def test_usage_row_defaults():

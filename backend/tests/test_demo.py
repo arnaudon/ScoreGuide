@@ -9,10 +9,10 @@ from sqlmodel import Session, select
 
 from app import config, demo, sections, users
 from app.main import app
+from app.models.scores import Score
+from app.models.uploads import Upload
+from app.models.user import User
 from app.rate_limit import limiter
-from shared.scores import Score
-from shared.uploads import Upload
-from shared.user import User
 
 
 @pytest.fixture(name="demo_user")

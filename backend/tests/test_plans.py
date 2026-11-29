@@ -10,12 +10,13 @@ from sqlmodel import Session, select
 
 from app import config, plans
 from app.main import app
+from app.models.scores import Score
+from app.models.settings import Setting
+from app.models.uploads import Upload
+from app.models.usage import AIUsage
+from app.models.user import User
 from app.users import get_admin_user
-from shared.scores import Score
-from shared.settings import Setting
-from shared.uploads import Upload
-from shared.usage import AIUsage
-from shared.user import User
+from tests.ids import id_of
 from tests.pdfs import PDF as SMALL_PDF
 
 PDF = SMALL_PDF + b"\n" * (1000 - len(SMALL_PDF))  # 1000 bytes
@@ -114,13 +115,13 @@ def test_ai_used_counts_every_month(client: TestClient, session: Session, test_u
         )
     )  # fmt: skip
     session.commit()
-    assert plans.ai_used(test_user.id, session) == 109
+    assert plans.ai_used(id_of(test_user), session) == 109
 
 
 def test_storage_counts_each_upload_once(
     client: TestClient, session: Session, test_user: User, uploaded
 ):
-    base = plans.storage_used(test_user.id, session)
+    base = plans.storage_used(id_of(test_user), session)
     f1 = uploaded(PDF)
     uploaded(SMALL_PDF)  # attached to nothing
     for title, path in (("a", f1), ("b", f1)):
@@ -130,12 +131,12 @@ def test_storage_counts_each_upload_once(
     session.add(Score(title="d", composer="x", user_id=test_user.id))
     session.commit()
     # f2 is attached to nothing and still counts.
-    assert plans.storage_used(test_user.id, session) == base + 1000 + len(SMALL_PDF)
+    assert plans.storage_used(id_of(test_user), session) == base + 1000 + len(SMALL_PDF)
     other = User(username="someone", password="x")
     session.add(other)
     session.commit()
     uploaded(PDF, user=other)
-    assert plans.storage_used(test_user.id, session) == base + 1000 + len(SMALL_PDF)
+    assert plans.storage_used(id_of(test_user), session) == base + 1000 + len(SMALL_PDF)
 
 
 def test_get_user_includes_usage(client: TestClient, session: Session, test_user: User):
@@ -189,7 +190,7 @@ def test_upload_and_scores_count_against_storage(
     assert getattr(session.get(Score, score["id"]), "pdf_size", None) == 1000
     assert session.exec(select(Upload).where(Upload.filename == file_id)).first() is None
     assert not (storage / file_id).exists()
-    assert plans.storage_used(test_user.id, session) == 1000
+    assert plans.storage_used(id_of(test_user), session) == 1000
     client.put(f"/scores/{score['id']}", json={"title": "renamed"})
     assert client.post("/scores", json={"title": "no pdf", "composer": "c"}).status_code == 200
 

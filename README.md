@@ -39,7 +39,7 @@ catalogue.
 | Path | What it is |
 |---|---|
 | [`backend/`](backend/) | FastAPI service: API, agents, auth, plans, table-of-contents jobs |
-| [`shared/`](shared/) | SQLModel tables and response models used by the backend |
+| [`backend/app/models/`](backend/app/models/) | SQLModel tables and request/response models |
 | [`frontend/`](frontend/) | The SvelteKit app served at scoreguide.ch |
 | `infrastructure/` | Terraform and setup script for the VPS, the read-only SQL role |
 | `caddy/`, `postgres-init/` | Reverse proxy config, database bootstrap |
@@ -70,7 +70,7 @@ page (`infomaniak:<model>`: Infomaniak only), with its API key.
 CI runs all of these on every pull request (`.github/workflows/`):
 
 ```bash
-# Python, per workspace member (backend, shared); backend coverage gate: 99%
+# Python (backend); coverage gate: 99%
 uv sync --frozen
 uv run --frozen --directory backend pytest
 uv run --frozen ruff format --check backend

@@ -34,11 +34,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app import config, uploads
 from app.agent import EFFORTS
 from app.db import get_session
+from app.models.scores import Score
+from app.models.settings import Setting
+from app.models.usage import AIUsage, UsageSummary, utcnow
+from app.models.user import User
 from app.users import get_admin_user
-from shared.scores import Score
-from shared.settings import Setting
-from shared.usage import AIUsage, UsageSummary, utcnow
-from shared.user import User
 
 logger = logging.getLogger(__name__)
 
@@ -491,7 +491,7 @@ def get_usage(
                 func.sum(AIUsage.cost),
             )
             .where(AIUsage.created_at >= start, AIUsage.created_at < end, AIUsage.feature != GRANT)
-            .group_by(AIUsage.user_id)
+            .group_by(col(AIUsage.user_id))
         )
     }
     granted = {
@@ -499,7 +499,7 @@ def get_usage(
         for row in session.exec(
             select(AIUsage.user_id, func.sum(AIUsage.cost))
             .where(AIUsage.created_at >= start, AIUsage.created_at < end, AIUsage.feature == GRANT)
-            .group_by(AIUsage.user_id)
+            .group_by(col(AIUsage.user_id))
         )
     }
     rows = []

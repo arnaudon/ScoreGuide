@@ -10,7 +10,7 @@ export type Difficulty = 'easy' | 'moderate' | 'intermediate' | 'advanced' | 'ex
 export type Period =
 	'Medieval' | 'Renaissance' | 'Baroque' | 'Classical' | 'Romantic' | 'Modernist' | 'Postmodernist';
 
-/** Matches `shared.scores.Score`. */
+/** Matches `app.models.scores.Score`. */
 export interface Score {
 	id: number;
 	title: string;
@@ -44,7 +44,7 @@ export interface Score {
 	notable_interpreters: string;
 }
 
-/** Matches `shared.scores.ScoreSection`: one table-of-contents entry. */
+/** Matches `app.models.scores.ScoreSection`: one table-of-contents entry. */
 export interface ScoreSection {
 	id: number;
 	score_id: number;
@@ -68,7 +68,7 @@ export interface SectionsResponse {
 	latest_version: number;
 }
 
-/** Matches `shared.scores.IMSLP`. */
+/** Matches `app.models.scores.IMSLP`. */
 export interface IMSLPScore {
 	id: number;
 	/** IMSLP page id (null on rows from the old scraper). */
@@ -119,7 +119,7 @@ export interface ImslpSearch {
 	results: ImslpResult[];
 }
 
-/** Matches `shared.user.User` (subset exposed via `/user`). Password is never returned. */
+/** Matches `app.models.user.User` (subset exposed via `/user`). Password is never returned. */
 export interface User {
 	id: number;
 	username: string;
@@ -140,7 +140,7 @@ export interface User {
 	usage?: UsageSummary | null;
 }
 
-/** Matches `shared.usage.UsageSummary`. Storage in bytes; AI credit in µCHF used of all received. */
+/** Matches `app.models.usage.UsageSummary`. Storage in bytes; AI credit in µCHF used of all received. */
 export interface UsageSummary {
 	plan: string;
 	ai_used: number;
@@ -194,14 +194,14 @@ export interface UsageRow {
 	storage_limit: number;
 }
 
-/** Matches `shared.responses.Response`. */
+/** Matches `app.models.responses.Response`. */
 export interface AgentResponse {
 	response: string;
 	score_id?: number | null;
 	score_ids?: number[] | null;
 }
 
-/** Matches `shared.responses.ImslpResponse`. */
+/** Matches `app.models.responses.ImslpResponse`. */
 export interface ImslpAgentResponse {
 	response: string;
 	score_ids: number[];

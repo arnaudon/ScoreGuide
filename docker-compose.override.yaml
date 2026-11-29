@@ -12,7 +12,6 @@ services:
       - '8000:8000'
     volumes:
       - ./backend:/app/backend
-      - ./shared:/app/shared
       - ./data:/app/data
     environment:
       - DATA_PATH=/app/data
@@ -25,7 +24,6 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
-      - ./shared:/app/shared
     environment:
       - BACKEND_URL=http://backend:8000
       - PUBLIC_BACKEND_URL=http://localhost:8000

@@ -33,15 +33,12 @@ WORKDIR /app
 
 # Third-party dependencies first, from the lock and the manifests only: this
 # (slowest) layer is reused until a pyproject.toml or uv.lock changes, not on
-# every source change in backend/ or shared/.
+# every source change in backend/.
 COPY pyproject.toml uv.lock ./
 COPY backend/pyproject.toml ./backend/
-COPY shared/pyproject.toml ./shared/
 RUN uv sync --locked --no-install-workspace --package app \
         $([ "$INSTALL_DEV" = "true" ] || echo --no-dev)
 
-COPY shared/README.md ./shared/
-COPY shared/shared ./shared/shared
 COPY backend/README.md ./backend/
 COPY backend/app ./backend/app
 RUN uv sync --locked --package app \
@@ -67,7 +64,6 @@ RUN useradd --create-home --uid 1000 app
 
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --from=builder --chown=app:app /app/backend /app/backend
-COPY --from=builder --chown=app:app /app/shared /app/shared
 # copy these for db migration
 COPY --chown=app:app backend/migrations /app/backend/migrations
 COPY --chown=app:app backend/alembic.ini /app/backend/alembic.ini

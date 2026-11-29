@@ -14,8 +14,8 @@ Three module-level pydantic-ai agents; model from DB `Setting` (`model_main`, `m
   - **Efforts** `quick`/`standard`/`detailed` (`agent.EFFORTS`; default from `main.completion_effort`): `SEARCH_ROUNDS` caps searching steps (the tool is withdrawn by its `prepare` hook) and quick turns thinking off. Detailed adds `read_page` (`DETAILED_MAX_PAGES`, `DETAILED_PAGE_CHARS`; only URLs its own searches returned; `sources.fetch_page_text` refuses non-public hosts, rechecked on each of at most 3 redirects, plus non-HTML and bodies over 2 MB).
   - Plans limit efforts (`plans.PLAN_EFFORTS`; outside the plan → 403 `EFFORT_NOT_IN_PLAN`). Cost estimates per effort come from `plans.completion_estimates`.
   - `main._completing` (in memory; one uvicorn worker) → a second run on the same score answers 409; `GET /scores/{id}/completion` reports progress.
-  - An output validator fixes `<br>`, escaped `\n` and one-line sectioned text (`shared.description.reflow`).
-- `_parse_history` drops system-prompt parts from the browser-sent history. Inputs are capped in `main.py` (`PROMPT_MAX_LENGTH`, `HISTORY_MAX_*`, `DEPS_MAX_LENGTH`); score text fields have `shared.scores.TEXT_LIMITS` and `youtube_url` must be http(s) or empty.
+  - An output validator fixes `<br>`, escaped `\n` and one-line sectioned text (`app.models.description.reflow`).
+- `_parse_history` drops system-prompt parts from the browser-sent history. Inputs are capped in `main.py` (`PROMPT_MAX_LENGTH`, `HISTORY_MAX_*`, `DEPS_MAX_LENGTH`); score text fields have `app.models.scores.TEXT_LIMITS` and `youtube_url` must be http(s) or empty.
 - Demo long texts live in `app/demo_texts.py`, with sources.
 
 ## AI providers (`app/llm.py`)

@@ -47,15 +47,8 @@ from app.agent import (
 )
 from app.db import get_async_session, get_session
 from app.file_helper import file_helper
-from app.rate_limit import limiter
-from app.users import (
-    get_admin_user,
-    get_current_user,
-    get_current_user_from_token,
-    get_verified_user,
-)
-from shared.annotations import Annotation
-from shared.scores import (
+from app.models.annotations import Annotation
+from app.models.scores import (
     TEXT_LIMITS,
     FavoriteIn,
     Score,
@@ -65,9 +58,16 @@ from shared.scores import (
     ScoreUpdate,
     TocReport,
 )
-from shared.settings import Setting
-from shared.usage import AIUsage
-from shared.user import User
+from app.models.settings import Setting
+from app.models.usage import AIUsage
+from app.models.user import User
+from app.rate_limit import limiter
+from app.users import (
+    get_admin_user,
+    get_current_user,
+    get_current_user_from_token,
+    get_verified_user,
+)
 
 logger = getLogger(__name__)
 
