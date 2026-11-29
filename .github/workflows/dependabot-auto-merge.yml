@@ -1,6 +1,7 @@
 name: Dependabot auto-merge
 
-# Merges dependabot PRs once CI is green, skipping major bumps.
+# Merges dependabot PRs once CI is green, skipping major bumps (grouped
+# updates are minor/patch only, see .github/dependabot.yml).
 #
 # Why `workflow_run` rather than the usual `pull_request` + `gh pr merge --auto`:
 # GitHub's native auto-merge must be enabled per repo AND needs a branch
@@ -57,12 +58,17 @@ jobs:
           to_v=$(printf '%s' "$title" | sed -nE 's/.*[Ff]rom ([0-9][0-9.]*) to ([0-9][0-9.]*).*/\2/p')
 
           if [ -z "$from_v" ] || [ -z "$to_v" ]; then
-            # Grouped updates ("bump the npm-deps group with 5 updates") and
-            # multi-package bumps have no single version pair to compare.
-            echo "::notice::No single version pair in the title — leaving #$pr for review."
-            exit 0
-          fi
-          if [ "${from_v%%.*}" != "${to_v%%.*}" ]; then
+            # Grouped updates ("bump the npm-deps group … with 5 updates") have
+            # no single version pair, but .github/dependabot.yml only puts minor
+            # and patch bumps in groups (majors come as their own PRs), so a
+            # group PR is eligible. Other multi-package bumps want a human.
+            if printf '%s' "$title" | grep -qE '[Bb]ump the [a-z-]+-deps group'; then
+              echo "Grouped minor/patch update — eligible."
+            else
+              echo "::notice::No single version pair in the title — leaving #$pr for review."
+              exit 0
+            fi
+          elif [ "${from_v%%.*}" != "${to_v%%.*}" ]; then
             # Major bumps are the ones that break code: in this project
             # pydantic-ai 1.x -> 2.x silently removed MCPServerSSE, and
             # starlette 0.x -> 1.x changed OpenAPI output. Those want a human.
@@ -88,5 +94,21 @@ jobs:
             exit 0
           fi
 
-          gh pr merge "$pr" --repo "$REPO" --squash --delete-branch
-          echo "Merged #$pr."
+          # main's protection requires the branch to be up to date. If it is
+          # behind, merge main into it first (the checks above passed on the
+          # update itself; the next deploy runs the app's own checks again).
+          behind=$(gh api "repos/$REPO/compare/main...$HEAD_SHA" --jq .behind_by)
+          if [ "$behind" != "0" ]; then
+            echo "Branch is $behind commit(s) behind main — updating it."
+            gh api -X PUT "repos/$REPO/pulls/$pr/update-branch" -f expected_head_sha="$HEAD_SHA"
+          fi
+          # The update and GitHub's mergeability check take a few seconds.
+          for attempt in 1 2 3 4 5 6; do
+            if gh pr merge "$pr" --repo "$REPO" --squash --delete-branch; then
+              echo "Merged #$pr."
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::warning::Could not merge #$pr — merge it by hand."
+          exit 1
