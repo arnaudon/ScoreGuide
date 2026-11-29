@@ -278,9 +278,15 @@
 			</div>
 		</div>
 	{:else}
-		<div class="text-muted-foreground p-8 text-center">
-			<h2 class="text-xl font-bold">{m.score_not_found()}</h2>
-			<p>{m.score_not_found_desc()}</p>
+		<div class="mx-auto max-w-md space-y-4 p-8 text-center">
+			<h2 class="text-foreground text-xl font-bold">{m.score_not_found()}</h2>
+			<p class="text-muted-foreground">{m.score_not_found_desc()}</p>
+			<a
+				href={resolve('/db-viewer')}
+				class="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 items-center rounded-md px-4 text-sm font-medium"
+			>
+				{m.go_to_db_viewer()}
+			</a>
 		</div>
 	{/if}
 </div>

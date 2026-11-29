@@ -93,3 +93,23 @@ export function defaultEffort(user: AiUser): Effort | null {
 	}
 	return null;
 }
+
+/** Admin forms enter AI tokens in thousands ("200" = 200,000). */
+export const TOKENS_PER_K = 1000;
+
+/** "200k", "1.5M", "850": AI token counts without a row of zeros. */
+export function formatTokens(tokens: number): string {
+	return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+		.format(tokens)
+		.toLowerCase()
+		.replace('m', 'M')
+		.replace('b', 'B');
+}
+
+/** Thousands typed in a form to tokens; null for an empty field, NaN when invalid. */
+export function tokensFromK(value: string): number | null {
+	const v = value.trim();
+	if (v === '') return null;
+	const k = Number(v);
+	return Number.isFinite(k) ? Math.round(k * TOKENS_PER_K) : NaN;
+}

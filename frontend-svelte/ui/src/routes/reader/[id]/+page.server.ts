@@ -43,6 +43,11 @@ export const load: PageServerLoad = async ({ cookies, params, fetch }) => {
 
 			return { score, toc: await loadSections(api, params.id), user };
 		}
+		// Gone (deleted, or not this account's): the reader button mustn't
+		// bring it back.
+		if (response.status === 404 && cookies.get('last_score_id') === params.id) {
+			cookies.delete('last_score_id', { path: '/' });
+		}
 	} catch (error) {
 		console.error('Failed to fetch score:', error);
 	}

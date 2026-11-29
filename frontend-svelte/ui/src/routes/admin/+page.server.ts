@@ -1,3 +1,4 @@
+import { tokensFromK } from '#lib/usage.js';
 import { fail, isRedirect, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { apiFetch } from '#lib/server/fetchApi.js';
@@ -147,7 +148,7 @@ export const actions: Actions = {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
 				plan,
-				ai_allowance: limit('ai_allowance'),
+				ai_allowance: tokensFromK(String(data.get('ai_allowance') ?? '')),
 				storage_limit_mb: limit('storage_limit_mb')
 			})
 		});
@@ -165,7 +166,7 @@ export const actions: Actions = {
 		if (!token) return fail(401, { formId: 'grant', error: m.err_unauthorized() });
 		const data = await request.formData();
 		const userId = String(data.get('user_id') ?? '');
-		const tokens = Number(String(data.get('tokens') ?? '').trim());
+		const tokens = tokensFromK(String(data.get('tokens') ?? '')) ?? NaN;
 		if (!/^\d+$/.test(userId) || !Number.isInteger(tokens) || tokens <= 0) {
 			return fail(400, { formId: 'grant', error: m.err_grant_tokens() });
 		}
@@ -191,7 +192,7 @@ export const actions: Actions = {
 			(['free', 'pro'] as const).map((plan) => [
 				plan,
 				{
-					ai_tokens: Number(data.get(`${plan}_ai_tokens`)),
+					ai_tokens: tokensFromK(String(data.get(`${plan}_ai_tokens`) ?? '')) ?? NaN,
 					storage_mb: Number(data.get(`${plan}_storage_mb`))
 				}
 			])

@@ -18,7 +18,7 @@
 	import DataTableSortButton from '../db-viewer/data-table-sort-button.svelte';
 	import EditPlanDialog from './EditPlanDialog.svelte';
 	import type { AdminUser, UsageRow } from '#lib/types.js';
-	import { aiUsedPercent, formatBytes, planLabel } from '#lib/usage.js';
+	import { TOKENS_PER_K, aiUsedPercent, formatBytes, formatTokens, planLabel } from '#lib/usage.js';
 	import { formatWeights } from '#lib/modelWeights.js';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -165,7 +165,7 @@
 			cell: ({ row }) => {
 				const usage = usageByUser.get(row.original.id);
 				if (!usage) return '-';
-				return `${aiUsedPercent(usage)}% (${nf.format(usage.ai_used)} / ${nf.format(usage.ai_allowance)})`;
+				return `${aiUsedPercent(usage)}% (${formatTokens(usage.ai_used)} / ${formatTokens(usage.ai_allowance)})`;
 			}
 		},
 		{
@@ -472,7 +472,8 @@
 								type="number"
 								min="0"
 								required
-								value={data.planSettings.limits[plan].ai_tokens}
+								step="any"
+								value={data.planSettings.limits[plan].ai_tokens / TOKENS_PER_K}
 							/>
 						</div>
 						<div class="space-y-1">
@@ -556,10 +557,18 @@
 						<Table.Cell>{row.username}</Table.Cell>
 						<Table.Cell>{planLabel(row.plan)}</Table.Cell>
 						<Table.Cell class="text-right">{nf.format(row.requests)}</Table.Cell>
-						<Table.Cell class="text-right">{nf.format(row.input_tokens)}</Table.Cell>
-						<Table.Cell class="text-right">{nf.format(row.output_tokens)}</Table.Cell>
-						<Table.Cell class="text-right">{nf.format(row.cost)}</Table.Cell>
-						<Table.Cell class="text-right">{row.granted ? nf.format(row.granted) : '-'}</Table.Cell>
+						<Table.Cell class="text-right" title={nf.format(row.input_tokens)}>
+							{formatTokens(row.input_tokens)}
+						</Table.Cell>
+						<Table.Cell class="text-right" title={nf.format(row.output_tokens)}>
+							{formatTokens(row.output_tokens)}
+						</Table.Cell>
+						<Table.Cell class="text-right" title={nf.format(row.cost)}>
+							{formatTokens(row.cost)}
+						</Table.Cell>
+						<Table.Cell class="text-right">
+							{row.granted ? formatTokens(row.granted) : '-'}
+						</Table.Cell>
 					</Table.Row>
 				{:else}
 					<Table.Row>

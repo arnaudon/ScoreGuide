@@ -112,3 +112,16 @@ describe('AI effort', () => {
 		expect(effortMultiple(close, 'detailed')).toBeUndefined();
 	});
 });
+
+describe('token units', () => {
+	it('writes counts without a row of zeros', async () => {
+		const { formatTokens, tokensFromK } = await import('./usage.js');
+		expect(formatTokens(200000)).toBe('200k');
+		expect(formatTokens(1500000)).toBe('1.5M');
+		expect(formatTokens(850)).toBe('850');
+		expect(tokensFromK('200')).toBe(200000);
+		expect(tokensFromK(' 2.5 ')).toBe(2500);
+		expect(tokensFromK('')).toBeNull();
+		expect(tokensFromK('abc')).toBeNaN();
+	});
+});
