@@ -3,7 +3,7 @@
  * submitted by the EditScoreDialog. Only fields present in formData are
  * included. Empty strings are forwarded (and overwrite the stored value on
  * the backend) — that's how the UI lets users clear a field. Mirrors the
- * backend `ScoreUpdate` schema (shared/shared/scores.py).
+ * backend `ScoreUpdate` schema (backend/app/models/scores.py).
  */
 const TEXT_FIELDS = [
 	'title',

@@ -1,6 +1,6 @@
 import type { ModelPrice } from './modelPrices.js';
 /**
- * TypeScript mirrors of the Python response/table models in `shared/shared/`.
+ * TypeScript mirrors of the Python response/table models in `backend/app/models/`.
  * Hand-maintained subset covering what the Svelte app actually consumes; if
  * the backend schema diverges, update both sides together.
  */
