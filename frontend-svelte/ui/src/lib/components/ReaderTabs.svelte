@@ -88,7 +88,8 @@
 			<div
 				class={[
 					'group flex min-w-0 basis-56 items-center rounded-t-md border border-b-0 text-sm transition-colors',
-					active ? 'min-w-28 shrink-[0.5]' : 'min-w-14 shrink',
+					// Phones share the row evenly; wider screens keep the active one readable.
+					active ? 'min-w-14 shrink sm:min-w-28 sm:shrink-[0.5]' : 'min-w-14 shrink',
 					active
 						? 'bg-card text-foreground shadow-card'
 						: 'text-muted-foreground hover:bg-accent hover:text-accent-foreground border-transparent'

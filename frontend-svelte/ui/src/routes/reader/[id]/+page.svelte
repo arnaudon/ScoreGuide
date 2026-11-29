@@ -10,6 +10,8 @@
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Maximize from '@lucide/svelte/icons/maximize';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+	import * as Popover from '#lib/components/ui/popover/index.js';
+	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import ScoreDetailsDialog from '#lib/components/ScoreDetailsDialog.svelte';
 	import EditScoreDialog from '#lib/components/EditScoreDialog.svelte';
 	import ScoreContents from '#lib/components/ScoreContents.svelte';
@@ -26,6 +28,7 @@
 	const pill =
 		'text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-2 text-sm xl:px-3 font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none';
 	let sheetOpen = $state(false);
+	let actionsOpen = $state(false);
 	// Larger screens: a foldable side panel next to the score. It starts
 	// open only when there is something to navigate (2+ sections) and the
 	// reader hasn't folded it before (remembered per browser); toggling it
@@ -120,7 +123,8 @@
 			/>
 		</div>
 		{#if data.score}
-			<!-- One compact pill: icons, labels on wide screens. -->
+			<!-- One compact pill: icons, labels on wide screens. Phones: a menu for
+			     details and edit; contents and full screen are in the page toolbar below. -->
 			<div
 				role="toolbar"
 				aria-label={data.score.title}
@@ -128,7 +132,7 @@
 			>
 				<button
 					type="button"
-					class={[pill, tocPanelOpen && 'bg-accent text-accent-foreground']}
+					class={[pill, 'max-md:hidden', tocPanelOpen && 'bg-accent text-accent-foreground']}
 					onclick={toggleContents}
 					aria-expanded={tocPanelOpen}
 					aria-label={m.toc_contents()}
@@ -146,7 +150,7 @@
 				</button>
 				<button
 					type="button"
-					class={pill}
+					class={[pill, 'max-md:hidden']}
 					onclick={() => (sheetOpen = true)}
 					aria-label={m.view_details()}
 					title={m.view_details()}
@@ -157,7 +161,7 @@
 				{#if !appPage.data.isDemo}
 					<button
 						type="button"
-						class={pill}
+						class={[pill, 'max-md:hidden']}
 						onclick={() => (editOpen = true)}
 						aria-label={m.edit_score()}
 						title={m.edit_score()}
@@ -165,10 +169,40 @@
 						<PencilIcon class="size-4" />
 					</button>
 				{/if}
-				<span class="bg-border mx-0.5 h-5 w-px"></span>
+				<!-- Phones: details and edit in one menu, so the tabs keep the room. -->
+				<Popover.Root bind:open={actionsOpen}>
+					<Popover.Trigger class="{pill} md:hidden" aria-label={m.actions()} title={m.actions()}>
+						<EllipsisVertical class="size-4" />
+					</Popover.Trigger>
+					<Popover.Content align="end" class="flex w-auto flex-col gap-0.5 p-1">
+						<button
+							type="button"
+							class="hover:bg-accent flex h-9 items-center gap-2 rounded-md px-3 text-sm"
+							onclick={() => {
+								actionsOpen = false;
+								sheetOpen = true;
+							}}
+						>
+							<InfoIcon class="size-4" />{m.view_details()}
+						</button>
+						{#if !appPage.data.isDemo}
+							<button
+								type="button"
+								class="hover:bg-accent flex h-9 items-center gap-2 rounded-md px-3 text-sm"
+								onclick={() => {
+									actionsOpen = false;
+									editOpen = true;
+								}}
+							>
+								<PencilIcon class="size-4" />{m.edit_score()}
+							</button>
+						{/if}
+					</Popover.Content>
+				</Popover.Root>
+				<span class="bg-border mx-0.5 h-5 w-px max-md:hidden"></span>
 				<button
 					type="button"
-					class="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-ring inline-flex size-9 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+					class="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-ring inline-flex size-9 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50 max-md:hidden"
 					onclick={() => viewer?.toggleFullscreen()}
 					disabled={!pdfUrl}
 					aria-label={m.viewer_fullscreen()}
