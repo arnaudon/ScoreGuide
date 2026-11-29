@@ -510,7 +510,10 @@
 						</div>
 					</div>
 
-					<div class="flex flex-wrap items-center gap-2">
+					<!-- Phones: one row that scrolls sideways (edge to edge) instead of three rows of chips. -->
+					<div
+						class="-mx-3 -my-1 flex [scrollbar-width:none] items-center gap-2 overflow-x-auto px-3 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&>*]:shrink-0"
+					>
 						<FilterChip
 							class="lg:hidden"
 							label={m.sort_composer()}
@@ -662,12 +665,15 @@
 											</span>
 										</h3>
 									{/if}
-									<ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+									<ul
+										class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
+									>
 										{#each group.scores as score (score.id)}
 											<li>
 												<LibraryCard
 													{score}
 													canEdit={!isDemo}
+													showComposer={!group.heading}
 													onDetails={openDetails}
 													onFavorite={setFavorite}
 												/>
