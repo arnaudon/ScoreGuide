@@ -63,7 +63,7 @@ cd frontend-svelte/ui && npm ci && npm run dev
 ```
 
 Without AI credentials the agents use pydantic-ai's test model. Real models are set on the admin
-page (`infomaniak:<model>` or `google:<model>`), with their API keys.
+page (`infomaniak:<model>`: Infomaniak only), with its API key.
 
 ## Tests and checks
 

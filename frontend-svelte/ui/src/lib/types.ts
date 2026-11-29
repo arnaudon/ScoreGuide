@@ -243,10 +243,7 @@ export interface CredentialStatus {
 	hint: string;
 }
 
-export type Credentials = Record<
-	'google_api_key' | 'infomaniak_api_key' | 'infomaniak_product_id',
-	CredentialStatus
->;
+export type Credentials = Record<'infomaniak_api_key' | 'infomaniak_product_id', CredentialStatus>;
 
 /** A user's report that a score's table of contents is wrong (admin view). */
 export interface TocReport {

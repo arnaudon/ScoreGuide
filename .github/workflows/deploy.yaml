@@ -32,7 +32,6 @@ jobs:
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
-          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
           S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
           S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
@@ -56,7 +55,7 @@ jobs:
           # on the VPS, the `SHA256:…` field.
           fingerprint: ${{ secrets.SSH_HOST_FINGERPRINT }}
           command_timeout: 30m
-          envs: JWT_SECRET_KEY,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,GOOGLE_API_KEY,S3_ENDPOINT,S3_ACCESS_KEY,S3_SECRET_KEY,S3_BUCKET,SENTRY_DSN,PUBLIC_SENTRY_DSN,MCP_READONLY_PASSWORD,PGADMIN_DEFAULT_PASSWORD,SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_PASSWORD,SMTP_FROM,BACKUP_PASSPHRASE
+          envs: JWT_SECRET_KEY,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,S3_ENDPOINT,S3_ACCESS_KEY,S3_SECRET_KEY,S3_BUCKET,SENTRY_DSN,PUBLIC_SENTRY_DSN,MCP_READONLY_PASSWORD,PGADMIN_DEFAULT_PASSWORD,SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_PASSWORD,SMTP_FROM,BACKUP_PASSPHRASE
           script: |
             # No -x: this script handles secrets, don't trace them into logs.
             set -euo pipefail
@@ -69,8 +68,8 @@ jobs:
               printf 'POSTGRES_USER=%s\n' "${POSTGRES_USER-}"
               printf 'POSTGRES_PASSWORD=%s\n' "${POSTGRES_PASSWORD-}"
               printf 'POSTGRES_DB=%s\n' "${POSTGRES_DB-}"
-              echo "MODEL=google:gemini-2.5-flash-lite"
-              printf 'GOOGLE_API_KEY=%s\n' "${GOOGLE_API_KEY-}"
+              # Fallback model when an agent has no admin setting; Infomaniak only.
+              echo "MODEL=infomaniak:mistralai/Ministral-3-14B-Instruct-2512"
               printf 'S3_ENDPOINT=%s\n' "${S3_ENDPOINT-}"
               printf 'S3_ACCESS_KEY=%s\n' "${S3_ACCESS_KEY-}"
               printf 'S3_SECRET_KEY=%s\n' "${S3_SECRET_KEY-}"

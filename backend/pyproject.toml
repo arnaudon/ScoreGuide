@@ -9,11 +9,11 @@ dependencies = [
     "aiosqlite>=0.21.0",
     "fastapi[standard]>=0.119.0",
     "pydantic>=2.12.3",
-    # Slim + only the extras the app uses (Google and Infomaniak's
-    # OpenAI-compatible API, DuckDuckGo search, the MCP client, and logfire for
+    # Slim + only the extras the app uses (Infomaniak's OpenAI-compatible
+    # API, DuckDuckGo search, the MCP client, and logfire for
     # USE_LOGFIRE). The full `pydantic-ai` also pulls Anthropic, the CLI, evals
     # and the web UI: ~60 MB of image nobody imports.
-    "pydantic-ai-slim[duckduckgo,google,logfire,mcp,openai]>=2.75.0",
+    "pydantic-ai-slim[duckduckgo,logfire,mcp,openai]>=2.75.0",
     # imported directly by app/file_helper.py; was only ever present
     # transitively via pydantic-ai's bedrock extra until 2.x dropped it
     "boto3>=1.40.0",

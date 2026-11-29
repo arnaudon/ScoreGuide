@@ -2,7 +2,6 @@
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.models.openai import OpenAIChatModel
 from sqlmodel import Session
 
@@ -41,54 +40,53 @@ def test_build_model_infomaniak_needs_credentials():
         llm.build_model("infomaniak:m", {"infomaniak_product_id": "1"})
 
 
-def test_build_model_google(monkeypatch):
-    # The admin key wins; without one pydantic-ai reads GOOGLE_API_KEY itself.
-    assert isinstance(
-        llm.build_model("google:gemini-2.5-flash", {"google_api_key": "a"}), GoogleModel
-    )
-    assert llm.build_model("google:gemini-2.5-flash", {}) == "google:gemini-2.5-flash"
-    monkeypatch.setenv("GOOGLE_API_KEY", "from-env")
-    assert isinstance(llm.build_model("google-gla:gemini-2.5-flash", {}), GoogleModel)
+def test_only_infomaniak_models_are_built():
+    # Nothing may leave Infomaniak: other providers are refused (503 upstream).
+    for name in ("google:gemini-2.5-flash", "openai:gpt-5", "infomaniak:", "gemini"):
+        with pytest.raises(llm.MissingCredential):
+            llm.build_model(name, {})
     assert llm.build_model("test", {}) == "test"
-    assert llm.build_model("infomaniak:", {}) == "infomaniak:"
 
 
 def test_credentials_are_write_only(admin: TestClient, session: Session, monkeypatch):
     status = admin.get("/admin/credentials").json()
-    assert status["google_api_key"] == {"set": False, "source": "", "hint": ""}
+    assert status["infomaniak_api_key"] == {"set": False, "source": "", "hint": ""}
+    assert "google_api_key" not in status
 
-    monkeypatch.setenv("GOOGLE_API_KEY", "env-key-123456789")
-    assert admin.get("/admin/credentials").json()["google_api_key"]["source"] == "env"
+    monkeypatch.setenv("INFOMANIAK_API_KEY", "env-key-123456789")
+    assert admin.get("/admin/credentials").json()["infomaniak_api_key"]["source"] == "env"
 
     resp = admin.post(
         "/admin/credentials",
         json={
             "credentials": {
-                "google_api_key": " AIza-secret-value-9876 ",
+                "infomaniak_api_key": " ik-secret-value-9876 ",
                 "infomaniak_product_id": "1234",
-                "infomaniak_api_key": "short",
+                "google_api_key": "AIza-gone",
                 "unknown": "x",
             }
         },
     )
     status = resp.json()
-    assert "AIza" not in resp.text and "short" not in resp.text
-    assert status["google_api_key"] == {"set": True, "source": "admin", "hint": "…9876"}
-    assert status["infomaniak_api_key"]["hint"] == "…"
+    assert "ik-secret" not in resp.text
+    assert status["infomaniak_api_key"] == {"set": True, "source": "admin", "hint": "…9876"}
     assert status["infomaniak_product_id"]["hint"] == "1234"  # not a secret
-    stored = session.get(Setting, "credential_google_api_key")
-    assert stored is not None and stored.value == "AIza-secret-value-9876"
+    stored = session.get(Setting, "credential_infomaniak_api_key")
+    assert stored is not None and stored.value == "ik-secret-value-9876"
     assert session.get(Setting, "credential_unknown") is None
+    assert session.get(Setting, "credential_google_api_key") is None
+    admin.post("/admin/credentials", json={"credentials": {"infomaniak_api_key": "short"}})
+    assert admin.get("/admin/credentials").json()["infomaniak_api_key"]["hint"] == "…"
 
     # Updating, then clearing, goes back to the environment.
-    admin.post("/admin/credentials", json={"credentials": {"google_api_key": "AIza-other-0000"}})
-    assert admin.get("/admin/credentials").json()["google_api_key"]["hint"] == "…0000"
+    admin.post("/admin/credentials", json={"credentials": {"infomaniak_api_key": "ik-other-0000"}})
+    assert admin.get("/admin/credentials").json()["infomaniak_api_key"]["hint"] == "…0000"
     status = admin.post(
-        "/admin/credentials", json={"credentials": {"google_api_key": "", "infomaniak_api_key": ""}}
+        "/admin/credentials",
+        json={"credentials": {"infomaniak_api_key": "", "infomaniak_product_id": ""}},
     ).json()
-    assert status["google_api_key"]["source"] == "env"
-    assert status["infomaniak_api_key"]["set"] is False
-    admin.post("/admin/credentials", json={"credentials": {"infomaniak_api_key": ""}})
+    assert status["infomaniak_api_key"]["source"] == "env"
+    assert status["infomaniak_product_id"]["set"] is False
 
 
 def test_agent_without_provider_key_is_503_and_free(
@@ -118,9 +116,11 @@ def test_describe_models():
     assert llm.describe("infomaniak:moonshotai/Kimi-K2.6") == llm.AIModel(
         name="Kimi-K2.6", vendor="moonshotai", host="infomaniak"
     )
-    assert llm.describe("google-gla:gemini-2.5-flash") == llm.AIModel(
-        name="gemini-2.5-flash", vendor="google", host="google"
+    # Gemma is Google's model, but run by Infomaniak.
+    assert llm.describe("infomaniak:google/gemma-4-31B-it") == llm.AIModel(
+        name="gemma-4-31B-it", vendor="google", host="infomaniak"
     )
+    assert llm.describe("google-gla:gemini-2.5-flash") is None
     assert llm.describe("test") is None
     assert llm.describe("infomaniak:") is None
 

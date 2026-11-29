@@ -27,7 +27,7 @@ const PLANS = {
 };
 const USAGE = [{ user_id: 1, username: 'alice', requests: 2, cost: 10 }];
 const URL_ = (search = '') => new URL(`http://localhost/admin${search}`);
-const CREDENTIALS = { google_api_key: { set: true, source: 'env', hint: '…abcd' } };
+const CREDENTIALS = { infomaniak_api_key: { set: true, source: 'env', hint: '…abcd' } };
 const REPORTS = [{ id: 1, score_title: 'WTC II', comment: 'no preludes' }];
 
 describe('admin load', () => {
@@ -225,7 +225,7 @@ describe('set_plans action', () => {
 });
 
 describe('set_credentials action', () => {
-	it('sends only typed values and requested clears', async () => {
+	it('sends only typed values and requested clears, never other providers', async () => {
 		const fetch = makeFetch();
 		const result = await actions.set_credentials(
 			event({
@@ -242,7 +242,6 @@ describe('set_credentials action', () => {
 		expect(fetch.mock.calls[0][0]).toContain('/admin/credentials');
 		expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({
 			credentials: {
-				google_api_key: 'AIza-new',
 				infomaniak_api_key: '',
 				infomaniak_product_id: '42'
 			}

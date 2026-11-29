@@ -9,7 +9,7 @@ worker (the table-of-contents queue and the running-completion registry live in 
 |---|---|
 | `main.py` | The app: score CRUD, PDF upload and download, the three agent endpoints, account deletion, admin settings, `/health` |
 | `agent.py` | The three pydantic-ai agents, built once: `main_agent` (chat about the user's library), `imslp_agent` (SQL over the IMSLP catalogue through MCP), `complete_agent` (fills in a score, with web search and, in detailed mode, page reading) |
-| `llm.py` | Model strings to pydantic-ai models (`infomaniak:…`, `google:…`), credentials from the admin page, public `GET /ai-models` |
+| `llm.py` | Model strings to pydantic-ai models (`infomaniak:…` only; any other provider is refused), credentials from the admin page, public `GET /ai-models` |
 | `sources.py` | Keeps only the links an agent's searches really returned; safe page fetching for detailed mode |
 | `score_links.py` | Attaches the library scores an assistant answer talks about |
 | `plans.py` | Plans, AI token metering (`metered`), storage quotas, usage reports; CLI for backfills and orphan sweeps |

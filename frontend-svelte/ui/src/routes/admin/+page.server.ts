@@ -7,7 +7,7 @@ import { detailMessage } from '#lib/apiError.js';
 import { parseWeights } from '#lib/modelWeights.js';
 import type { Credentials, ImslpProgress, PlanSettings, TocReport, UsageRow } from '#lib/types.js';
 
-const CREDENTIAL_NAMES = ['google_api_key', 'infomaniak_api_key', 'infomaniak_product_id'];
+const CREDENTIAL_NAMES = ['infomaniak_api_key', 'infomaniak_product_id'];
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
