@@ -183,6 +183,54 @@ def test_delete_score_removes_sections(
     assert not stored[0].exists()
 
 
+def test_swapping_the_pdf_drops_the_old_toc_and_builds_the_new(
+    client: TestClient, session: Session, test_scores: Scores, monkeypatch, data_path, uploaded
+):
+    score_id = id_of(_score(test_scores))
+    calls = _fake_extract(
+        monkeypatch, [DetectedSection(title="Allegro", page=1, source="ocr", incipit_png=PNG)]
+    )
+    client.post(f"/scores/{score_id}/sections/generate")
+    sections.wait_idle()
+    [old_image] = list((data_path / "incipits" / str(score_id)).iterdir())
+
+    _fake_extract(monkeypatch, [])
+    new_pdf = uploaded()
+    assert client.put(f"/scores/{score_id}", json={"pdf_path": new_pdf}).status_code == 200
+    # The old table of contents and its images go at once, before the new job runs.
+    assert not old_image.exists()
+    sections.wait_idle()
+    session.expire_all()
+    assert session.exec(select(ScoreSection).where(ScoreSection.score_id == score_id)).all() == []
+    assert len(calls) == 1
+
+
+def test_rescheduling_follows_the_scores_current_pdf(
+    client: TestClient, session: Session, test_user: User, monkeypatch, data_path
+):
+    """A waiting job is pointed at the new PDF; a running job on the old PDF
+    gets a new job queued after it."""
+    (data_path / "other.pdf").write_bytes(b"%PDF-1.4 other")
+    started, release, calls = _blocking_extract(monkeypatch)
+    first, second = _scores(session, test_user, 2)
+    assert sections.schedule_generation(first, session)
+    assert started.wait(10)
+    assert sections.schedule_generation(second, session)
+    second.pdf_path = "other.pdf"
+    assert sections.schedule_generation(second, session)
+    assert [job.pdf_path for job in sections._queue] == ["other.pdf"]
+
+    first.pdf_path = "other.pdf"
+    assert sections.schedule_generation(first, session)  # running on real_score.pdf
+    assert [job.score_id for job in sections._queue] == [second.id, first.id]
+    first.pdf_path = "real_score.pdf"
+    assert sections.schedule_generation(first, session)  # already queued: updated
+    assert sections._queue[-1].pdf_path == "real_score.pdf"
+    release.set()
+    assert sections.wait_idle()
+    assert len(calls) == 3
+
+
 def test_creating_a_score_with_a_pdf_builds_its_toc(client: TestClient, monkeypatch, uploaded):
     """Uploading = POST /scores with a pdf_path: the TOC is built right away."""
     new = uploaded(b"%PDF-1.4 new")

@@ -20,6 +20,7 @@ from pydantic_ai.exceptions import ModelHTTPError, OutputTokenLimitExceeded, Usa
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy import text
+from sqlalchemy.exc import InvalidRequestError
 from sqlmodel import Session, col, delete, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -455,14 +456,11 @@ async def _complete(
 
     effort = completion_effort(body, current_user)
     feature = plans.complete_feature(effort)
+    contents = await _contents(session, score.id)  # type: ignore[arg-type]
     async with plans.metered(current_user, session, feature, name) as usage:
         try:
             completed = await run_complete_agent(
-                score,
-                model,
-                usage=usage,
-                effort=effort,
-                contents=await _contents(session, score.id),  # type: ignore[arg-type]
+                score, model, usage=usage, effort=effort, contents=contents
             )
         except OutputTokenLimitExceeded as e:
             logger.warning("complete_score: answer cut off at the output-token cap")
@@ -485,9 +483,15 @@ async def _complete(
     except ValidationError as e:
         logger.warning("complete_score: unusable agent output: %s", e)
         raise HTTPException(status_code=500, detail="Agent execution failed") from e
+    # The run took a while: start from what is stored now (the user may have
+    # edited the score meanwhile), then apply what the agent found.
+    session.add(score)
+    try:
+        await session.refresh(score)
+    except InvalidRequestError as e:  # deleted while the agent ran
+        raise HTTPException(status_code=404, detail="Score not found") from e
     for key, value in updates.items():
         setattr(score, key, value)
-    session.add(score)
     await session.commit()
     await session.refresh(score)
     return score
@@ -519,14 +523,18 @@ def update_score(
         assert current_user.id is not None
         uploads.check_pdf_path(score_update.pdf_path, current_user.id, session, current=old_pdf)
     for key, value in score_update.model_dump(exclude_unset=True).items():
-        if value is None and key in {"title", "composer", "pdf_path", "year"}:
-            continue  # not nullable
+        if value is None and key != "imslp_id":
+            continue  # only imslp_id may be cleared with null; the other columns are NOT NULL
         setattr(db_score, key, value)
+    old_images: list[str] = []
     if db_score.pdf_path != old_pdf:
         db_score.pdf_size = _pdf_size(db_score.pdf_path, session)
+        # The old PDF's table of contents doesn't describe the new one.
+        old_images = sections.delete_sections(score_id, session)
 
     session.add(db_score)
     session.commit()
+    sections.delete_files(old_images)
     session.refresh(db_score)
     if old_pdf and db_score.pdf_path != old_pdf:
         uploads.release(old_pdf, session)
@@ -548,11 +556,13 @@ def delete_score(
         select(Score).where(Score.id == score_id, Score.user_id == current_user.id)
     ).first()
     pdf = score.pdf_path if score is not None else ""
+    images: list[str] = []
     if score is not None:
-        sections.delete_sections(score.id, session)  # type: ignore[arg-type]
-        annotations.delete_annotations(score.id, session)  # type: ignore[arg-type]
+        images = sections.delete_sections(score_id, session)
+        annotations.delete_annotations(score_id, session)
         session.delete(score)
     session.commit()
+    sections.delete_files(images)
     if pdf:
         uploads.release(pdf, session)
 
@@ -572,8 +582,9 @@ def delete_account(
     pdfs = {s.pdf_path for s in scores if s.pdf_path}
     # Uploads too, attached to a score or not.
     pdfs.update(uploads.forget_user(current_user.id, session))  # type: ignore[arg-type]
+    images: list[str] = []
     for score in scores:
-        sections.delete_sections(score.id, session)  # type: ignore[arg-type]
+        images += sections.delete_sections(score.id, session)  # type: ignore[arg-type]
         annotations.delete_annotations(score.id, session)  # type: ignore[arg-type]
         session.delete(score)
     # Their annotations and reports on any other score.
@@ -584,6 +595,7 @@ def delete_account(
     session.delete(current_user)
     session.commit()
     # Files last, once the rows are gone; keep any PDF another score uses.
+    sections.delete_files(images)
     uploads.delete_unused_files(pdfs, session)
     return {"message": "Account deleted successfully"}
 
@@ -683,16 +695,13 @@ async def run_main_agent(
     except ValidationError as e:
         raise HTTPException(status_code=422, detail="Invalid deps payload") from e
 
+    contents = await _collection_contents(session, current_user, scores)
     async with plans.metered(current_user, session, "agent", name) as usage:
         try:
             return await run_agent(
                 body.prompt,
                 message_history=body.message_history,
-                deps=Deps(
-                    user=current_user,
-                    scores=scores,
-                    contents=await _collection_contents(session, current_user, scores),
-                ),
+                deps=Deps(user=current_user, scores=scores, contents=contents),
                 model=model,
                 usage=usage,
             )

@@ -572,7 +572,8 @@ async def _searches_left(
 
 async def read_page(ctx: RunContext[CompleteDeps], url: str) -> str:
     """Read the text of a web page that appeared in your search results."""
-    if not sources.is_found(url, sources.found_urls(ctx.messages)):
+    # Only search results: a page read earlier must not vouch for its own links.
+    if not sources.is_found(url, sources.found_urls(ctx.messages, "duckduckgo_search")):
         return "Refused: only pages from your search results can be read."
     read, max_pages = ctx.deps.pages_read, config.DETAILED_MAX_PAGES
     if len(read) >= max_pages and url not in read:
