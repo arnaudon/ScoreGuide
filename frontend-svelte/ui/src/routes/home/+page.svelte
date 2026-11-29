@@ -103,13 +103,17 @@
 			{m.empty_db_p2()}
 		</div>
 	{/if}
-	<!-- The assistant has a fixed height (the conversation scrolls inside), so
-	     asking questions never pushes the rest of the page down. -->
+	<!-- Idle, both cards take the height of their content (the taller one sets
+	     the row). Once a conversation starts the assistant gets a fixed height
+	     and scrolls inside, so asking questions never pushes the page down;
+	     search results scroll inside the same cap. -->
 	<div class="grid gap-4 lg:grid-cols-5">
 		<section
-			class="bg-card shadow-card flex h-[26rem] min-w-0 flex-col rounded-lg border p-4 sm:p-5 lg:h-[28rem] {data.isDemo
-				? 'lg:col-span-5'
-				: 'lg:col-span-3'}"
+			class={[
+				'bg-card shadow-card flex max-h-[26rem] min-w-0 flex-col rounded-lg border p-4 sm:p-5 lg:max-h-[28rem]',
+				aiOn && mainAgentHistoryStore.history.length && 'h-[26rem] lg:h-[28rem]',
+				data.isDemo ? 'lg:col-span-5' : 'lg:col-span-3'
+			]}
 		>
 			<div class="mb-2 flex flex-col items-end gap-1">
 				<AiSwitch checked={aiOn} disabled={!aiUsable} onChange={setAi} />
@@ -193,7 +197,7 @@
 		</section>
 		{#if !data.isDemo}
 			<section
-				class="bg-card shadow-card flex min-w-0 flex-col gap-2 rounded-lg border p-4 sm:p-5 lg:col-span-2 lg:h-[28rem]"
+				class="bg-card shadow-card flex min-w-0 flex-col gap-2 rounded-lg border p-4 sm:p-5 lg:col-span-2 lg:max-h-[28rem]"
 				aria-labelledby="imslp-home-title"
 			>
 				<h2 id="imslp-home-title" class="text-foreground font-semibold">{m.imslp_home_title()}</h2>
