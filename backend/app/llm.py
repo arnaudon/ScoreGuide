@@ -1,8 +1,9 @@
 """AI providers: model strings to pydantic-ai models, with credentials from the admin.
 
-Model strings are pydantic-ai's (``google:gemini-2.5-flash``) plus
-``infomaniak:<model>`` for Infomaniak's OpenAI-compatible AI Services
-(open models hosted in Switzerland). Credentials are set on the admin page and
+Every model runs on Infomaniak's OpenAI-compatible AI Services (open models
+hosted in Switzerland): model strings are ``infomaniak:<model>``. Any other
+provider is refused, so no request ever leaves Infomaniak; ``test`` (tests,
+dev without a key) passes through. Credentials are set on the admin page and
 stored in ``Setting`` rows; environment variables remain the fallback, so an
 existing deployment keeps working until a key is entered.
 
@@ -16,9 +17,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from pydantic_ai.models import Model
-from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 from sqlmodel import Session, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -29,7 +28,6 @@ from shared.settings import Setting
 
 # Credential name -> environment variable used when the admin hasn't set one.
 CREDENTIALS = {
-    "google_api_key": "GOOGLE_API_KEY",
     "infomaniak_api_key": "INFOMANIAK_API_KEY",
     "infomaniak_product_id": "INFOMANIAK_PRODUCT_ID",
 }
@@ -40,7 +38,8 @@ INFOMANIAK_URL = "https://api.infomaniak.com/2/ai/{product_id}/openai/v1"
 
 
 class MissingCredential(Exception):
-    """A model needs a credential that is neither set by the admin nor in env."""
+    """A model needs a credential that is neither set by the admin nor in env,
+    or names a provider other than Infomaniak."""
 
 
 def _resolve(stored: dict[str, str], name: str) -> str:
@@ -55,17 +54,15 @@ def _require(stored: dict[str, str], name: str) -> str:
 
 
 def build_model(name: str, stored: dict[str, str]) -> Model | str:
-    """A pydantic-ai model for ``name``; other strings ("test", ...) pass through."""
+    """A pydantic-ai model for ``infomaniak:<model>``; ``test`` passes through."""
     provider, _, model = name.partition(":")
-    if provider in ("google", "google-gla") and model:
-        key = _resolve(stored, "google_api_key")
-        # Without an admin key, let pydantic-ai read GOOGLE_API_KEY itself.
-        return GoogleModel(model, provider=GoogleProvider(api_key=key)) if key else name
-    if provider == "infomaniak" and model:
-        base_url = INFOMANIAK_URL.format(product_id=_require(stored, "infomaniak_product_id"))
-        api_key = _require(stored, "infomaniak_api_key")
-        return OpenAIChatModel(model, provider=OpenAIProvider(base_url=base_url, api_key=api_key))
-    return name
+    if name == "test":
+        return name
+    if provider != "infomaniak" or not model:
+        raise MissingCredential(f"{name!r} is not an Infomaniak model")
+    base_url = INFOMANIAK_URL.format(product_id=_require(stored, "infomaniak_product_id"))
+    api_key = _require(stored, "infomaniak_api_key")
+    return OpenAIChatModel(model, provider=OpenAIProvider(base_url=base_url, api_key=api_key))
 
 
 def _stored_sync(session: Session) -> dict[str, str]:
@@ -157,7 +154,7 @@ public_router = APIRouter(tags=["ai"])
 
 AGENT_SETTINGS = ("model_main", "model_imslp", "model_complete")
 # Who runs the model, by provider prefix (None: a test or unknown model).
-HOSTS = {"infomaniak": "infomaniak", "google": "google", "google-gla": "google"}
+HOSTS = {"infomaniak": "infomaniak"}
 
 
 class AIModel(BaseModel):

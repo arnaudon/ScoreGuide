@@ -6,7 +6,7 @@
 	let { data } = $props();
 
 	const host = (h: string) =>
-		h === 'infomaniak' ? m.privacy_host_infomaniak() : h === 'google' ? m.privacy_host_google() : h;
+		h === 'infomaniak' ? m.privacy_host_infomaniak() : h;
 </script>
 
 <LegalPage title={m.privacy_policy()} updated={m.privacy_updated()}>

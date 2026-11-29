@@ -44,12 +44,9 @@
 	// the first preset — otherwise hitting Save without touching the
 	// dropdown would silently overwrite a working setting.
 	const MODEL_PRESETS = [
-		{ value: 'google:gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' },
-		{ value: 'google:gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-		{ value: 'google:gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-		{ value: 'google:gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview' },
-		// Infomaniak AI Services (open models hosted in Switzerland); check the
-		// exact model names in the Infomaniak Manager.
+		// Infomaniak AI Services only (open models hosted in Switzerland: the
+		// backend refuses any other provider); check the exact model names in
+		// the Infomaniak Manager.
 		{ value: 'infomaniak:Qwen/Qwen3.5-397B-A17B-FP8', label: 'Infomaniak · Qwen 3.5 397B' },
 		{ value: 'infomaniak:moonshotai/Kimi-K2.6', label: 'Infomaniak · Kimi K2.6' },
 		{
@@ -66,7 +63,6 @@
 	];
 
 	const CREDENTIAL_FIELDS = [
-		{ name: 'google_api_key', label: () => m.credential_google_api_key(), secret: true },
 		{ name: 'infomaniak_api_key', label: () => m.credential_infomaniak_api_key(), secret: true },
 		{
 			name: 'infomaniak_product_id',
@@ -83,7 +79,7 @@
 			? m.credential_set_admin({ hint: status.hint })
 			: m.credential_set_env({ hint: status.hint });
 	}
-	const DEFAULT_MODEL = 'google:gemini-2.5-flash';
+	const DEFAULT_MODEL = 'infomaniak:mistralai/Ministral-3-14B-Instruct-2512';
 
 	function optionsFor(current: string) {
 		if (current && !MODEL_PRESETS.some((o) => o.value === current)) {
