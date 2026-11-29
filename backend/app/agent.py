@@ -1,5 +1,6 @@
 """LLM agent module."""
 
+import json
 import logging
 import os
 import random
@@ -63,11 +64,50 @@ class Deps(BaseModel):
 
     user: User
     scores: Scores
+    # Table of contents of the collections, by score id ("p. 3: Sinfonia 2").
+    contents: dict[int, list[str]] = Field(default_factory=dict)
+
+
+# What the main agent needs to choose a score, nothing more: the long
+# descriptions (two languages), file names and links made every chat read the
+# whole library several times over, and drowned the facts that matter.
+_VIEW_FIELDS = (
+    "id",
+    "title",
+    "composer",
+    "year",
+    "period",
+    "genre",
+    "form",
+    "key",
+    "instrumentation",
+    "difficulty",
+    "collection",
+    "favorite",
+    "number_of_plays",
+    "short_description",
+)
+
+
+def score_view(score: Score, contents: dict[int, list[str]] | None = None) -> dict:
+    """One score as the main agent sees it; a collection says what it is and,
+    when its table of contents is known, which pieces it holds."""
+    view = score.model_dump(include=set(_VIEW_FIELDS))
+    if score.collection:
+        view["collection"] = "yes: a book of several works, not one short piece"
+        if contents and score.id in contents:
+            view["contents"] = contents[score.id]
+    return view
+
+
+def _views_json(scores: list[Score], contents: dict[int, list[str]] | None = None) -> str:
+    views = [score_view(s, contents) for s in scores]
+    return json.dumps(views, ensure_ascii=False, default=str)
 
 
 async def get_score_info(ctx: RunContext[Deps]) -> str:
-    """Retrieves a JSON string with information about available musical scores."""
-    return f"The scores infos are {ctx.deps.scores.model_dump_json()}."
+    """The scores of the user's library (difficulty, collection, form, key…)."""
+    return f"The user's library: {_views_json(ctx.deps.scores.scores, ctx.deps.contents)}"
 
 
 async def get_random_score_by_composer(ctx: RunContext[Deps], filter_params: Filter) -> str:
@@ -77,7 +117,7 @@ async def get_random_score_by_composer(ctx: RunContext[Deps], filter_params: Fil
         if score.composer.lower() == filter_params.composer.lower():
             scores.append(score)
     if scores:
-        return random.choice(scores).model_dump_json()
+        return _views_json([random.choice(scores)], ctx.deps.contents)
     return "Not found"
 
 
@@ -96,7 +136,12 @@ async def get_easiest_score_by_composer(ctx: RunContext[Deps], filter_params: Fi
         easy_scores = [
             s for d, s in zip(difficulties, scores, strict=False) if d == min(difficulties)
         ]
-        return random.choice(easy_scores).model_dump_json()
+        easiest = random.choice(easy_scores)
+        return (
+            f"The easiest of this composer's {len(scores)} score(s) in the library; "
+            f"its own difficulty is {getattr(easiest.difficulty, 'value', easiest.difficulty)}: "
+            f"{_views_json([easiest], ctx.deps.contents)}"
+        )
     return "Not found"
 
 
@@ -197,6 +242,7 @@ MAIN_INSTRUCTIONS = """You are a musicologist who helps a musician choose what t
         Never write ids, score_id or score_ids in your text response.
         Do not list the scores in your text response if score_ids are listed, as it is duplicate data.
         Call the user by the name given in <user_profile> ("Name: …"). Never write a placeholder such as [user_name] or [nom].
+        When you suggest scores, name each one (title and composer) in the text and attach it. A score whose collection is "yes" is a book of several works: say so (e.g. "the second book of Haydn's sonatas"), never call it a short or single piece, and use its own difficulty. For a short session (e.g. 20 minutes), don't offer a whole collection: offer one piece from its "contents" (name it, e.g. "Sinfonia No. 1 from Bach's Sinfonias"), or a single piece instead.
         Keep answers short: one to three plain sentences in the user's language, e.g. which piece and in a few words why it suits them. No headings, no lists, no long descriptions: the app shows each attached score with its details.
         Write like a musicologist speaking to a fellow musician: plain, calm and exact, realistic about the difficulty the tools give, never making a piece sound easier or grander than it is. No superlatives or sales talk ("a true gem", "an even more ardent challenge"), no flattery; say simply what the piece is and why it fits.
         Facts about a score (composer, dates, difficulty…) come only from your tools' results; never invent a score, a detail or an anecdote, and say so when you don't know.
@@ -221,6 +267,24 @@ main_agent = Agent(
         get_easiest_score_by_composer,
     ],
 )
+
+
+NO_SCORE_ATTACHED = (
+    "No library score is attached to your answer. If you suggest scores, put their ids in "
+    "score_id or score_ids and name each one (title and composer) in the text. If you are "
+    "not suggesting any score, give the same answer again."
+)
+
+
+@main_agent.output_validator
+def _attach_scores(ctx: RunContext[Deps], output: Response) -> Response:
+    """An answer that suggests a piece but attaches none leaves the user with no
+    score to open: ask once to attach and name it."""
+    linked = link_scores(output, ctx.deps.scores)
+    attached = linked.score_id is not None or bool(linked.score_ids)
+    if not attached and ctx.deps.scores.scores and ctx.retry == 0:
+        raise ModelRetry(NO_SCORE_ATTACHED)
+    return output
 
 
 IMSLP_INSTRUCTIONS = """

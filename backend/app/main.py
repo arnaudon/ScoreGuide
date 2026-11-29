@@ -367,6 +367,32 @@ async def _contents(session: AsyncSession, score_id: int) -> list[str]:
     return [f"p. {page}: {title}" for page, title in titles if title]
 
 
+# Collections whose table of contents the main agent gets, at most.
+AGENT_MAX_COLLECTIONS = 30
+
+
+async def _collection_contents(
+    session: AsyncSession, user: User, scores: Scores
+) -> dict[int, list[str]]:
+    """The tables of contents of the user's own collections among ``scores``,
+    so the agent can suggest one piece of a book instead of the whole book."""
+    ids = [s.id for s in scores.scores if s.collection and s.id is not None]
+    if not ids:
+        return {}
+    owned = (
+        await session.exec(
+            select(Score.id)
+            .where(col(Score.id).in_(ids), Score.user_id == user.id)
+            .limit(AGENT_MAX_COLLECTIONS)
+        )
+    ).all()
+    contents = {}
+    for score_id in owned:
+        if score_id is not None and (entries := await _contents(session, score_id)):
+            contents[score_id] = entries
+    return contents
+
+
 # Scores whose completion is running. In memory: the backend runs one worker
 # (Dockerfile.backend), and a restart ends the runs anyway.
 _completing: set[int] = set()
@@ -662,7 +688,11 @@ async def run_main_agent(
             return await run_agent(
                 body.prompt,
                 message_history=body.message_history,
-                deps=Deps(user=current_user, scores=scores),
+                deps=Deps(
+                    user=current_user,
+                    scores=scores,
+                    contents=await _collection_contents(session, current_user, scores),
+                ),
                 model=model,
                 usage=usage,
             )
