@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import ChatText from '#lib/components/ChatText.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import ScoreDetails from '#lib/components/ScoreDetails.svelte';
@@ -155,7 +156,7 @@
 		store={mainAgentHistoryStore}
 	>
 		{#snippet resultSnippet({ msg, isLast })}
-			<p class="text-muted-foreground mt-2 whitespace-pre-wrap">{msg.answer}</p>
+			<ChatText text={String(msg.answer ?? '')} class="text-muted-foreground mt-2" />
 			{#if isLast && Array.isArray(msg.scores) && msg.scores.length > 0}
 				<div
 					class="bg-card text-card-foreground shadow-card mt-4 overflow-hidden rounded-md border"

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps, Snapshot } from './$types';
+	import ChatText from '#lib/components/ChatText.svelte';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -903,7 +904,7 @@
 											{m.warning_limit_100()}
 										</div>
 										{#snippet resultSnippet({ msg, isLast })}
-											<p class="mb-4 text-sm whitespace-pre-wrap">{msg.answer}</p>
+											<ChatText text={String(msg.answer ?? '')} class="mb-4 text-sm" />
 											{#if isLast}
 												{#if Array.isArray(msg.scores) && msg.scores.length > 0}
 													<div
