@@ -149,18 +149,29 @@ def _sections(score_id: int, session: Session) -> list[ScoreSection]:
     )
 
 
-def _clear_sections(score_id: int, session: Session) -> None:
-    """Remove a score's sections and their stored incipit images (no commit)."""
-    for sec in _sections(score_id, session):
-        if sec.incipit_path:
-            file_helper.delete_pdf(sec.incipit_path)
+def _clear_sections(score_id: int, session: Session) -> list[str]:
+    """Remove a score's sections (no commit); returns their incipit images,
+    to delete with :func:`delete_files` once the commit went through."""
+    paths = [sec.incipit_path for sec in _sections(score_id, session) if sec.incipit_path]
     session.exec(delete(ScoreSection).where(col(ScoreSection.score_id) == score_id))  # type: ignore[call-overload]
+    return paths
 
 
-def delete_sections(score_id: int, session: Session) -> None:
-    """Remove a score's sections, their incipit images and reports (no commit)."""
-    _clear_sections(score_id, session)
+def delete_sections(score_id: int, session: Session) -> list[str]:
+    """Remove a score's sections and reports (no commit); returns the incipit
+    images to pass to :func:`delete_files` after the commit."""
+    paths = _clear_sections(score_id, session)
     session.exec(delete(TocReport).where(col(TocReport.score_id) == score_id))  # type: ignore[call-overload]
+    return paths
+
+
+def delete_files(paths: list[str]) -> None:
+    """Delete stored incipit images (after the commit that dropped their rows)."""
+    for path in paths:
+        try:
+            file_helper.delete_pdf(path)
+        except Exception:  # pragma: no cover - a leftover image must not fail the request
+            logger.exception("could not delete %s", path)
 
 
 def generate_sections(score_id: int, pdf_path: str, engine: Engine) -> None:
@@ -176,10 +187,13 @@ def generate_sections(score_id: int, pdf_path: str, engine: Engine) -> None:
         with Session(engine) as session:
             score = session.get(Score, score_id)
             if score is None or score.pdf_path != pdf_path:
-                # Deleted, or given another PDF, while the job waited.
-                _jobs.pop(score_id, None)
+                # Deleted, or given another PDF, while the job waited (a job
+                # for the new PDF may be queued: keep its status).
+                with _cond:
+                    if not any(job.score_id == score_id for job in _queue):
+                        _jobs.pop(score_id, None)
                 return
-            _clear_sections(score_id, session)
+            old_images = _clear_sections(score_id, session)
             for position, sec in enumerate(detected):
                 incipit_path = ""
                 if sec.incipit_png:
@@ -198,6 +212,7 @@ def generate_sections(score_id: int, pdf_path: str, engine: Engine) -> None:
                     )
                 )
             session.commit()
+        delete_files(old_images)
         _jobs.pop(score_id, None)
     except Exception:
         logger.exception("table of contents generation failed for score %s", score_id)
@@ -218,7 +233,18 @@ def schedule_generation(score: Score, session: Session) -> bool:
     engine = session.get_bind()
     assert isinstance(engine, Engine)
     with _cond:
-        if _jobs.get(score.id) == "running":
+        for i, job in enumerate(_queue):
+            if job.score_id == score.id:
+                # Already waiting: make it read the score's current PDF.
+                _queue[i] = job._replace(pdf_path=score.pdf_path)
+                _jobs[score.id] = "running"
+                return True
+        if _current is not None and _current.score_id == score.id:
+            if _current.pdf_path == score.pdf_path:
+                return True
+            # Running on a PDF the score no longer has: that job stores
+            # nothing, so queue one for the new file.
+        elif _jobs.get(score.id) == "running":
             return True
         pending = [*_queue, *([_current] if _current else [])]
         mine = sum(1 for job in pending if job.user_id == score.user_id)

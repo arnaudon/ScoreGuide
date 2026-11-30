@@ -164,14 +164,16 @@ def get_or_create_demo_user(session: Session) -> User:
 
 def _clear_scores(user: User, session: Session) -> None:
     pdfs = set()
+    images: list[str] = []
     for score in session.exec(select(Score).where(Score.user_id == user.id)).all():
-        sections.delete_sections(score.id, session)  # type: ignore[arg-type]
+        images += sections.delete_sections(score.id, session)  # type: ignore[arg-type]
         annotations.delete_annotations(score.id, session)  # type: ignore[arg-type]
         if score.pdf_path:
             pdfs.add(score.pdf_path)
         session.delete(score)
     pdfs.update(uploads.forget_user(user.id, session))  # type: ignore[arg-type]
     session.commit()
+    sections.delete_files(images)
     uploads.delete_unused_files(pdfs, session)
 
 

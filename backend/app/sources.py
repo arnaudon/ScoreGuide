@@ -33,12 +33,15 @@ def _key(url: str) -> str:
     return unquote(_clean(url)).rstrip("/").lower()
 
 
-def found_urls(messages: Iterable[Any]) -> set[str]:
-    """Normalized URLs that appear in the tool results of an agent run."""
+def found_urls(messages: Iterable[Any], tool: str | None = None) -> set[str]:
+    """Normalized URLs that appear in the tool results of an agent run (only
+    ``tool``'s results when given)."""
     seen: set[str] = set()
     for message in messages:
         for part in getattr(message, "parts", ()):
-            if getattr(part, "part_kind", None) == "tool-return":
+            if getattr(part, "part_kind", None) == "tool-return" and (
+                tool is None or getattr(part, "tool_name", None) == tool
+            ):
                 seen.update(_key(u) for u in URL_RE.findall(str(part.content)))
     return seen
 

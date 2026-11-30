@@ -359,6 +359,11 @@ async def metered(
     user_id = user.id
     # run_sync passes SQLModel's sync Session (typed as SQLAlchemy's).
     limit = await session.run_sync(lambda s: _check_and_limit(user, s, model))  # type: ignore[arg-type]
+    # End the transaction before the run: a model call lasts seconds to
+    # minutes, and behind pgbouncer (transaction mode, 20 server connections)
+    # an open transaction holds a connection all that time. close() keeps the
+    # loaded objects usable (detached, not expired); the session reopens on use.
+    await session.close()
     usage = MeteredUsage()
     usage.token_limit = limit
     try:

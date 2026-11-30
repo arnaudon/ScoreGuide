@@ -80,6 +80,53 @@ def test_complete_score_logs_usage_and_saves_score(
     assert (row.input_tokens, row.output_tokens, row.requests, row.cost) == (100, 20, 1, 120)
 
 
+def test_complete_score_keeps_edits_made_while_it_ran(
+    client: TestClient, session, test_user: User, monkeypatch: pytest.MonkeyPatch
+):
+    score_id = _first_score_id(session, test_user)
+
+    async def fake_run_complete_agent(score, _model, usage, effort="standard", contents=None):
+        stored = session.get(Score, score_id)
+        stored.notable_interpreters = "Pollini"  # the user edits the score meanwhile
+        session.add(stored)
+        session.commit()
+        return Score(title="Nocturne", composer="Chopin", year=1832)
+
+    monkeypatch.setattr(main, "run_complete_agent", fake_run_complete_agent)
+    body = client.post("/complete_score", json={"score_id": score_id}).json()
+    assert (body["title"], body["year"], body["notable_interpreters"]) == (
+        "Nocturne",
+        1832,
+        "Pollini",
+    )
+
+
+def test_complete_score_of_a_score_deleted_meanwhile(
+    client: TestClient, session, test_user: User, monkeypatch: pytest.MonkeyPatch
+):
+    score_id = _first_score_id(session, test_user)
+
+    async def fake_run_complete_agent(score, _model, usage, effort="standard", contents=None):
+        session.delete(session.get(Score, score_id))
+        session.commit()
+        return Score(title="Nocturne", composer="Chopin")
+
+    monkeypatch.setattr(main, "run_complete_agent", fake_run_complete_agent)
+    assert client.post("/complete_score", json={"score_id": score_id}).status_code == 404
+
+
+def test_update_score_ignores_null_for_required_fields(
+    client: TestClient, session, test_user: User
+):
+    score_id = _first_score_id(session, test_user)
+    resp = client.put(
+        f"/scores/{score_id}",
+        json={"genre": None, "long_description": None, "collection": None, "imslp_id": None},
+    )
+    assert resp.status_code == 200
+    assert (resp.json()["genre"], resp.json()["imslp_id"]) == ("", None)
+
+
 def test_complete_score_only_own_scores(
     client: TestClient, session, test_user: User, monkeypatch: pytest.MonkeyPatch
 ):

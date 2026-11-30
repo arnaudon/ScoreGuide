@@ -109,7 +109,9 @@ async def test_fetch_refuses_private_hosts(monkeypatch):
 
 
 def _ctx(*urls, deps=None):
-    part = ToolReturnPart(tool_name="search", content=[{"href": u} for u in urls], tool_call_id="1")
+    part = ToolReturnPart(
+        tool_name="duckduckgo_search", content=[{"href": u} for u in urls], tool_call_id="1"
+    )
     return SimpleNamespace(
         messages=[ModelRequest(parts=[part])], deps=deps or agent.CompleteDeps(effort="detailed")
     )
@@ -128,6 +130,19 @@ async def test_read_page_only_reads_found_pages_up_to_the_limit(monkeypatch):
     assert await read_page(ctx, WIKI) == "Composed in 1888."  # same page again is fine
     assert "already read 1 pages" in await read_page(ctx, "https://example.org/b")
     assert fetch.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_read_page_follows_search_results_only(monkeypatch):
+    """A page read earlier can't vouch for the links it contains."""
+    monkeypatch.setattr(sources, "fetch_page_text", AsyncMock(return_value="ok"))
+    ctx = _ctx(WIKI)
+    page = ToolReturnPart(
+        tool_name="read_page", content="see https://evil.example/x", tool_call_id="2"
+    )
+    ctx.messages.append(ModelRequest(parts=[page]))
+    assert (await agent.read_page(ctx, "https://evil.example/x")).startswith("Refused: only")
+    assert await agent.read_page(ctx, WIKI) == "ok"
 
 
 @pytest.mark.asyncio
