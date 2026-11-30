@@ -580,7 +580,7 @@ async def read_page(ctx: RunContext[CompleteDeps], url: str) -> str:
         return f"Refused: you already read {max_pages} pages; write the description now."
     read.add(url)
     try:
-        async with httpx.AsyncClient(
+        async with sources.public_client(
             timeout=10, headers={"User-Agent": "ScoreGuide/1.0 (+https://scoreguide.ch)"}
         ) as client:
             text = await sources.fetch_page_text(url, config.DETAILED_PAGE_CHARS, client)

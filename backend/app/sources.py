@@ -10,11 +10,13 @@ heading).
 import asyncio
 import ipaddress
 import re
+import socket
 from collections.abc import Iterable
 from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import unquote, urljoin, urlsplit
 
+import httpcore
 import httpx
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+")
@@ -115,13 +117,71 @@ def html_to_text(html: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
+async def _public_address(host: str) -> str | None:
+    """An address of ``host`` if every address it resolves to is public, else None."""
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        ips = [str(i[4][0]) for i in infos]
+        if ips and all(ipaddress.ip_address(ip).is_global for ip in ips):
+            return ips[0]
+    except (OSError, ValueError):  # unresolvable, or a scoped IPv6 like "fe80::1%eth0"
+        pass
+    return None
+
+
 async def _is_public(host: str) -> bool:
     """Whether every address ``host`` resolves to is a public one (no SSRF)."""
-    try:
-        infos = await asyncio.get_running_loop().getaddrinfo(host, None)
-    except OSError:
-        return False
-    return bool(infos) and all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
+    return await _public_address(host) is not None
+
+
+class _PublicOnlyBackend(httpcore.AsyncNetworkBackend):
+    """Opens TCP connections to public addresses only.
+
+    The host is resolved and checked here, and the socket goes to that very
+    address, so a DNS answer cannot change between the check and the connection
+    (DNS rebinding). TLS still verifies the certificate against the host name.
+    """
+
+    def __init__(self) -> None:
+        self._backend = httpcore.AnyIOBackend()
+
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[Any] | None = None,
+    ) -> httpcore.AsyncNetworkStream:
+        ip = await _public_address(host)
+        if ip is None:
+            raise httpcore.ConnectError("host not allowed")
+        return await self._backend.connect_tcp(ip, port, timeout, local_address, socket_options)
+
+    async def connect_unix_socket(
+        self,
+        path: str,
+        timeout: float | None = None,
+        socket_options: Iterable[Any] | None = None,
+    ) -> httpcore.AsyncNetworkStream:
+        raise httpcore.ConnectError("host not allowed")
+
+    async def sleep(self, seconds: float) -> None:
+        await self._backend.sleep(seconds)
+
+
+def public_client(**kwargs: Any) -> httpx.AsyncClient:
+    """An HTTP client that can only reach public addresses.
+
+    ``trust_env=False``: a proxy from the environment would connect for us and
+    skip the check.
+    """
+    transport = httpx.AsyncHTTPTransport(trust_env=False)
+    # httpx has no option for the network backend; swap in a pool that uses ours.
+    transport._pool = httpcore.AsyncConnectionPool(
+        ssl_context=httpx.create_ssl_context(), network_backend=_PublicOnlyBackend()
+    )
+    return httpx.AsyncClient(transport=transport, trust_env=False, **kwargs)
 
 
 async def fetch_page_text(url: str, max_chars: int, client: httpx.AsyncClient) -> str:
@@ -129,7 +189,8 @@ async def fetch_page_text(url: str, max_chars: int, client: httpx.AsyncClient) -
 
     Follows at most 3 redirects, re-checking each host; reads at most
     ``PAGE_MAX_BYTES``; only HTML or plain text. Raises ``ValueError`` with a
-    short reason the agent can read.
+    short reason the agent can read. Pass a :func:`public_client`: the check
+    here gives a readable refusal, the client's own check is the one that holds.
     """
     for _ in range(4):
         parts = urlsplit(url)
