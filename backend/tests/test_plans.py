@@ -1,5 +1,6 @@
 """Plans: limits, AI usage accounting, storage quotas, admin API, backfill."""
 
+import asyncio
 import io
 from datetime import datetime
 
@@ -346,3 +347,45 @@ def test_allowed_efforts_by_plan():
     assert plans.allowed_efforts(User(username="p", plan="pro"))[-1] == "detailed"
     assert "detailed" in plans.allowed_efforts(User(username="a", plan="free", role="admin"))
     assert plans.allowed_efforts(User(username="x", plan="odd")) == ("quick", "standard")
+
+
+class _FakeSession:
+    """Just enough AsyncSession for ``metered``: run_sync calls straight through."""
+
+    async def run_sync(self, fn):
+        return fn(None)
+
+    async def close(self):
+        pass
+
+    def add(self, row):
+        pass
+
+    async def commit(self):
+        pass
+
+
+@pytest.mark.asyncio
+async def test_metered_runs_of_one_user_wait_for_each_other(monkeypatch):
+    """The second run's credit check comes after the first run's usage is logged."""
+    events: list[str] = []
+    monkeypatch.setattr(plans, "_check_and_limit", lambda u, s, m: events.append("check") or 1000)
+    monkeypatch.setattr(plans, "usage_row", lambda s, uid, f, m, u: events.append(f"log {uid}"))
+
+    async def run(user_id: int, name: str):
+        async with plans.metered(User(id=user_id), _FakeSession(), "agent", "m") as usage:  # type: ignore[arg-type]
+            events.append(f"{name} start")
+            await asyncio.sleep(0.01)
+            usage.requests = 1
+            events.append(f"{name} end")
+
+    await asyncio.gather(run(1, "a"), run(1, "b"))
+    assert events == [
+        "check", "a start", "a end", "log 1",
+        "check", "b start", "b end", "log 1",
+    ]  # fmt: skip
+
+    events.clear()
+    await asyncio.gather(run(1, "a"), run(2, "c"))  # other users don't wait
+    assert events[:4] == ["check", "a start", "check", "c start"]
+    assert not plans._run_locks  # locks go away when no run needs them

@@ -17,9 +17,11 @@ billing beyond the free plan will use.
 """
 
 import argparse
+import asyncio
 import json
 import logging
 import os
+import weakref
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -345,6 +347,12 @@ def _check_and_limit(user: User, session: Session, model: str) -> int:
     return token_limit(user, session, model)
 
 
+# One AI run at a time per user (the app runs one worker process). Without it,
+# runs started together each see the same credit left and can overdraw it
+# together. A weak map: a lock goes away once no run holds or waits for it.
+_run_locks: weakref.WeakValueDictionary[int, asyncio.Lock] = weakref.WeakValueDictionary()
+
+
 @asynccontextmanager
 async def metered(
     user: User, session: AsyncSession, feature: str, model: str
@@ -353,10 +361,21 @@ async def metered(
 
     pydantic-ai fills the ``RunUsage`` passed to ``Agent.run`` in place, so
     tokens spent by a run that fails are logged too. Its ``token_limit`` is
-    what the account has left, so one run can't overdraw it.
+    what the account has left, so one run can't overdraw it; a user's runs
+    wait for each other, so runs started together can't either.
     """
     assert user.id is not None
     user_id = user.id
+    lock = _run_locks.setdefault(user_id, asyncio.Lock())
+    async with lock:
+        async with _metered(user, user_id, session, feature, model) as usage:
+            yield usage
+
+
+@asynccontextmanager
+async def _metered(
+    user: User, user_id: int, session: AsyncSession, feature: str, model: str
+) -> AsyncIterator[MeteredUsage]:
     # run_sync passes SQLModel's sync Session (typed as SQLAlchemy's).
     limit = await session.run_sync(lambda s: _check_and_limit(user, s, model))  # type: ignore[arg-type]
     # End the transaction before the run: a model call lasts seconds to
