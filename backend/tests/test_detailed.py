@@ -1,8 +1,10 @@
 """Detailed descriptions: the preference, the page reader and its safety checks."""
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import httpcore
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -55,6 +57,50 @@ async def test_is_public():
     assert not await sources._is_public("127.0.0.1")
     assert not await sources._is_public("10.0.0.5")
     assert not await sources._is_public("no-such-host.invalid")
+
+
+@pytest.mark.asyncio
+async def test_public_address_checks_every_address(monkeypatch):
+    def resolving_to(*ips):
+        async def getaddrinfo(host, port, **kw):
+            return [(0, 0, 0, "", (ip, 0)) for ip in ips]
+
+        return getaddrinfo
+
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(loop, "getaddrinfo", resolving_to("8.8.8.8", "8.8.4.4"))
+    assert await sources._public_address("example.org") == "8.8.8.8"
+    monkeypatch.setattr(loop, "getaddrinfo", resolving_to("8.8.8.8", "10.0.0.5"))
+    assert await sources._public_address("example.org") is None
+    monkeypatch.setattr(loop, "getaddrinfo", resolving_to("fe80::1%eth0"))
+    assert await sources._public_address("example.org") is None
+
+
+@pytest.mark.asyncio
+async def test_public_backend_connects_to_the_checked_address(monkeypatch):
+    """No second lookup: the socket goes to the address that was checked."""
+    backend = sources._PublicOnlyBackend()
+    inner = AsyncMock()
+    monkeypatch.setattr(backend, "_backend", inner)
+    monkeypatch.setattr(sources, "_public_address", AsyncMock(return_value="93.184.215.14"))
+    await backend.connect_tcp("example.org", 443, timeout=5)
+    inner.connect_tcp.assert_awaited_once_with("93.184.215.14", 443, 5, None, None)
+    await backend.sleep(0)
+    inner.sleep.assert_awaited_once_with(0)
+
+    monkeypatch.setattr(sources, "_public_address", AsyncMock(return_value=None))
+    with pytest.raises(httpcore.ConnectError):
+        await backend.connect_tcp("rebound.example", 80)
+    with pytest.raises(httpcore.ConnectError):
+        await backend.connect_unix_socket("/var/run/docker.sock")
+
+
+@pytest.mark.asyncio
+async def test_public_client_refuses_private_hosts_even_if_the_url_check_passed(public):
+    """The URL check is mocked to pass (as a rebinding DNS would); the connection still fails."""
+    async with sources.public_client(timeout=2) as client:
+        with pytest.raises(httpx.ConnectError, match="host not allowed"):
+            await sources.fetch_page_text("http://127.0.0.1:9/x", 100, client)
 
 
 @pytest.mark.asyncio
