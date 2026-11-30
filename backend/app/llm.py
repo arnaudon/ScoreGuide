@@ -23,8 +23,8 @@ from sqlmodel import Session, col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db import get_session
+from app.models.settings import Setting
 from app.users import get_admin_user
-from shared.settings import Setting
 
 # Credential name -> environment variable used when the admin hasn't set one.
 CREDENTIALS = {

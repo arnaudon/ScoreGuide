@@ -2,7 +2,7 @@
 
 Old completions left free text: genre "Classical" (a default) or a form
 ("Nocturnes"), key lists or "Various", a style that repeats the period.
-This maps them onto ``shared.metadata`` once; new writes are normalized by
+This maps them onto ``app.models.metadata`` once; new writes are normalized by
 the API. Only the user library (``score``) is touched, not the IMSLP cache.
 
 Revision ID: c9e1f3a5b7d2
@@ -15,7 +15,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-from shared.metadata import normalize_form, normalize_genre, normalize_key, tidy_style
+from app.models.metadata import normalize_form, normalize_genre, normalize_key, tidy_style
 
 revision: str = "c9e1f3a5b7d2"
 down_revision: str | Sequence[str] | None = "b8d2f6a4c1e9"

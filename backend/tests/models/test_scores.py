@@ -1,6 +1,6 @@
 """test scores"""
 
-from shared.scores import Score, Scores
+from app.models.scores import Score, Scores
 
 
 def test_scores():
@@ -25,7 +25,7 @@ def test_scores():
 
 def test_toc_report_defaults():
     """A new report is open, timestamped, and holds an empty snapshot."""
-    from shared.scores import TocReport, TocReportIn
+    from app.models.scores import TocReport, TocReportIn
 
     report = TocReport(score_id=1, user_id=1)
     assert report.resolved is False and report.sections == [] and report.created_at is not None
@@ -36,7 +36,7 @@ def test_score_inputs_are_capped_and_links_checked():
     import pytest
     from pydantic import ValidationError
 
-    from shared.scores import NAME_MAX, ScoreCreate, ScoreUpdate
+    from app.models.scores import NAME_MAX, ScoreCreate, ScoreUpdate
 
     with pytest.raises(ValidationError):
         ScoreCreate(title="t" * (NAME_MAX + 1), composer="c")

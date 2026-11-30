@@ -24,10 +24,10 @@ from sqlmodel import Session, select
 
 from app import annotations, config, demo_texts, sections, uploads
 from app.file_helper import file_helper
+from app.models.scores import Difficulty, Period, Score
+from app.models.uploads import Upload
+from app.models.user import User
 from app.users import DEMO_ROLE, get_user
-from shared.scores import Difficulty, Period, Score
-from shared.uploads import Upload
-from shared.user import User
 
 MUTOPIA = "https://www.mutopiaproject.org/ftp"
 

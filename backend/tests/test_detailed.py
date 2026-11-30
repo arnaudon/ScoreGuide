@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelRequest, ToolReturnPart
 
 from app import agent, sources
+from app.models.scores import Score
 from app.rate_limit import limiter
-from shared.scores import Score
 
 WIKI = "https://en.wikipedia.org/wiki/Gymnop%C3%A9dies"
 PAGE = (

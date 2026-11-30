@@ -1,7 +1,7 @@
 """Tests for the upload model."""
 
-from shared.uploads import Upload
-from shared.usage import utcnow
+from app.models.uploads import Upload
+from app.models.usage import utcnow
 
 
 def test_upload_defaults():

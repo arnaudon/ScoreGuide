@@ -9,10 +9,10 @@ from sqlmodel import Session, select
 
 from app import imslp
 from app.main import app
+from app.models.scores import IMSLP, Period, Score
+from app.models.settings import Setting
 from app.rate_limit import limiter
 from app.users import get_admin_user
-from shared.scores import IMSLP, Period, Score
-from shared.settings import Setting
 
 WIKITEXT = """{{#fte:imslppage
 

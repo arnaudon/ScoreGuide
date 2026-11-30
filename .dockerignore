@@ -15,9 +15,6 @@
 !backend/alembic.ini
 !backend/app
 !backend/migrations
-!shared/pyproject.toml
-!shared/README.md
-!shared/shared
 
 # Dockerfile.frontend
 !frontend

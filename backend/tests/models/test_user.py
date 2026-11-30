@@ -1,6 +1,6 @@
 """test user"""
 
-from shared.user import User
+from app.models.user import User
 
 
 def test_user():

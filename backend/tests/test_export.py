@@ -9,11 +9,11 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app import export
+from app.models.annotations import Annotation
+from app.models.scores import Score, ScoreSection, TocReport
+from app.models.usage import AIUsage
+from app.models.user import User
 from app.rate_limit import limiter
-from shared.annotations import Annotation
-from shared.scores import Score, ScoreSection, TocReport
-from shared.usage import AIUsage
-from shared.user import User
 from tests.pdfs import PDF
 
 

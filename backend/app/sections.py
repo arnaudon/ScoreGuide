@@ -18,11 +18,11 @@ from sqlmodel import Session, col, delete, select
 from app import thumbnails
 from app.db import get_session
 from app.file_helper import file_helper
+from app.models.scores import Score, ScoreSection, TocReport, TocReportIn
+from app.models.user import User
 from app.rate_limit import limiter
 from app.toc import TOC_VERSION, extract_sections
 from app.users import get_admin_user, get_current_user
-from shared.scores import Score, ScoreSection, TocReport, TocReportIn
-from shared.user import User
 
 logger = logging.getLogger(__name__)
 

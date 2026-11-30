@@ -8,8 +8,9 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
 from app import sections, thumbnails, uploads
-from shared.scores import Score, Scores
-from shared.user import User
+from app.models.scores import Score, Scores
+from app.models.user import User
+from tests.ids import id_of
 from tests.pdfs import PDF, make_pdf
 from tests.test_sections import REAL_GENERATE
 
@@ -69,7 +70,7 @@ def test_toc_job_stores_the_thumbnail(
     monkeypatch.setattr(sections, "extract_sections", extract)
     engine = session.get_bind()
     assert isinstance(engine, Engine)
-    REAL_GENERATE(score.id, score.pdf_path, engine)
+    REAL_GENERATE(id_of(score), score.pdf_path, engine)
     assert calls == [PDF]
     assert (data_path / "thumbnails" / "real_score.png").exists()
 

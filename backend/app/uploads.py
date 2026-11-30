@@ -17,10 +17,10 @@ from fastapi import HTTPException
 from sqlmodel import Session, col, func, select
 
 from app.file_helper import file_helper
+from app.models.scores import Score
+from app.models.uploads import Upload
+from app.models.usage import utcnow
 from app.thumbnails import thumbnail_name
-from shared.scores import Score
-from shared.uploads import Upload
-from shared.usage import utcnow
 
 logger = logging.getLogger(__name__)
 

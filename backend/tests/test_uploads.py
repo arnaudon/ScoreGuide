@@ -6,10 +6,11 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app import uploads
-from shared.scores import Score
-from shared.uploads import Upload
-from shared.usage import utcnow
-from shared.user import User
+from app.models.scores import Score
+from app.models.uploads import Upload
+from app.models.usage import utcnow
+from app.models.user import User
+from tests.ids import id_of
 
 
 def _other_user(session: Session) -> User:
@@ -92,5 +93,5 @@ def test_backfill_gives_score_files_to_their_first_owner(
     session.commit()
     uploads.backfill(session)
     row = session.exec(select(Upload).where(Upload.filename == "shared.pdf")).one()
-    assert (row.user_id, row.size) == (min(test_user.id, other.id), 30)
+    assert (row.user_id, row.size) == (min(id_of(test_user), id_of(other)), 30)
     assert uploads.backfill(session) == 0

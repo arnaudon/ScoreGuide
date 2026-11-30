@@ -27,13 +27,13 @@ from sqlmodel import Session, SQLModel, col, select
 from app import config
 from app.db import get_session
 from app.file_helper import file_helper
+from app.models.annotations import Annotation
+from app.models.scores import Score, ScoreSection, TocReport
+from app.models.uploads import Upload
+from app.models.usage import AIUsage
+from app.models.user import User
 from app.rate_limit import limiter
 from app.users import get_current_user
-from shared.annotations import Annotation
-from shared.scores import Score, ScoreSection, TocReport
-from shared.uploads import Upload
-from shared.usage import AIUsage
-from shared.user import User
 
 logger = logging.getLogger(__name__)
 

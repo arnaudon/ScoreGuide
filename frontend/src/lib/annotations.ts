@@ -1,6 +1,6 @@
 /**
  * Client for the user's annotations on a score (mirrors
- * `shared/shared/annotations.py`). Coordinates are fractions of the page
+ * `backend/app/models/annotations.py`). Coordinates are fractions of the page
  * (0..1, origin top-left).
  */
 

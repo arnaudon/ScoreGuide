@@ -1,6 +1,6 @@
 import * as m from '#lib/paraglide/messages.js';
 
-// The fixed vocabulary of the backend's shared/metadata.py (same values, same
+// The fixed vocabulary of backend/app/models/metadata.py (same values, same
 // order): the stored values are English, shown here in the user's language.
 const GENRE_LABELS: Record<string, () => string> = {
 	'Solo keyboard': m.genre_solo_keyboard,

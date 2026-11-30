@@ -10,7 +10,7 @@ from sqlmodel import Session
 
 from app import uploads
 from app.main import configure_logging
-from shared.scores import Score, Scores
+from app.models.scores import Score, Scores
 from tests.pdfs import PDF, make_pdf
 
 backend_dir = Path(__file__).resolve().parent.parent
@@ -109,7 +109,7 @@ def test_add_play_counts_once_per_sitting(client: TestClient, session):
     """Reopening within the window updates the time but is the same play."""
     from datetime import datetime
 
-    from shared.scores import Score
+    from app.models.scores import Score
 
     client.post("/scores/1/play")
     client.post("/scores/1/play")

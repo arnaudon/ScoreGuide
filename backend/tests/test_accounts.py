@@ -10,10 +10,10 @@ from sqlmodel import Session, select
 from app import config, users
 from app.file_helper import file_helper
 from app.main import app
-from shared.annotations import Annotation
-from shared.scores import Score, ScoreSection, TocReport
-from shared.uploads import Upload
-from shared.user import User
+from app.models.annotations import Annotation
+from app.models.scores import Score, ScoreSection, TocReport
+from app.models.uploads import Upload
+from app.models.user import User
 from tests.pdfs import PDF
 
 

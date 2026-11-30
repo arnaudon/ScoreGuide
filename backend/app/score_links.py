@@ -11,8 +11,8 @@ the answer's only number.
 import re
 import unicodedata
 
-from shared.responses import Response
-from shared.scores import Score, Scores
+from app.models.responses import Response
+from app.models.scores import Score, Scores
 
 MAX_LINKED = 20
 # Catalogues tied to one composer: a number alone identifies the piece.

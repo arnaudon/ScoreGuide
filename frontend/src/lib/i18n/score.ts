@@ -3,7 +3,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 
 /**
  * Fields on `Score` (and only `Score`) that also have a `_fr` counterpart.
- * Updated when shared/scores.py grows new localised fields.
+ * Updated when backend/app/models/scores.py grows new localised fields.
  */
 const LOCALIZED_FIELDS = ['short_description', 'long_description'] as const;
 export type LocalizedField = (typeof LOCALIZED_FIELDS)[number];

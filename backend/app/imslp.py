@@ -38,11 +38,11 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, delete, func, literal, or_, select, text
 
 from app.db import get_session
+from app.models.scores import IMSLP, Period, Score
+from app.models.settings import Setting
+from app.models.user import User
 from app.rate_limit import limiter
 from app.users import get_admin_user, get_current_user
-from shared.scores import IMSLP, Period, Score
-from shared.settings import Setting
-from shared.user import User
 
 logger = logging.getLogger(__name__)
 

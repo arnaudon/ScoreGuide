@@ -1,6 +1,6 @@
 """test responses"""
 
-from shared.responses import FullResponse, Response
+from app.models.responses import FullResponse, Response
 
 
 def test_responses():

@@ -6,11 +6,11 @@ from sqlmodel import Session, select
 
 from app import sections
 from app.main import app
+from app.models.scores import Score, Scores, ScoreSection, TocReport
+from app.models.user import User
 from app.rate_limit import limiter
 from app.toc import DetectedSection
 from app.users import get_admin_user
-from shared.scores import Score, Scores, ScoreSection, TocReport
-from shared.user import User
 
 
 @pytest.fixture(autouse=True)

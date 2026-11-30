@@ -8,10 +8,10 @@ from pydantic import BaseModel, field_validator
 from pydantic import Field as PydanticField
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel
 
-from shared.metadata import normalize_form, normalize_genre, normalize_key, tidy_style
+from app.models.metadata import normalize_form, normalize_genre, normalize_key, tidy_style
 
 if TYPE_CHECKING:
-    from shared.user import User
+    from app.models.user import User
 
 
 class Difficulty(str, Enum):
@@ -215,7 +215,7 @@ class ScoreCreate(ScoreBase):
     notable_interpreters: str = Field(default="", max_length=INTERPRETERS_MAX)
 
     _youtube = field_validator("youtube_url")(check_youtube_url)
-    # The fixed vocabulary of shared.metadata: unknown genres/forms become "".
+    # The fixed vocabulary of app.models.metadata: unknown genres/forms become "".
     _genre = field_validator("genre")(_normalized(normalize_genre))
     _form = field_validator("form")(_normalized(normalize_form))
     _key = field_validator("key")(_normalized(normalize_key))
@@ -253,7 +253,7 @@ class ScoreUpdate(BaseModel):
     collection: bool | None = None
 
     _youtube = field_validator("youtube_url")(check_youtube_url)
-    # The fixed vocabulary of shared.metadata: unknown genres/forms become "".
+    # The fixed vocabulary of app.models.metadata: unknown genres/forms become "".
     _genre = field_validator("genre")(_normalized(normalize_genre))
     _form = field_validator("form")(_normalized(normalize_form))
     _key = field_validator("key")(_normalized(normalize_key))

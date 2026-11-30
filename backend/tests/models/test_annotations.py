@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from shared.annotations import Annotation, AnnotationIn, InkData, TextData
+from app.models.annotations import Annotation, AnnotationIn, InkData, TextData
 
 
 def test_ink_and_text_parse_by_kind():

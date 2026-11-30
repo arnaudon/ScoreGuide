@@ -16,9 +16,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app import db, sections, uploads
 from app.main import app, get_pdf_user
+from app.models.scores import Score, Scores
+from app.models.user import User
 from app.users import get_current_user
-from shared.scores import Score, Scores
-from shared.user import User
 from tests.pdfs import PDF
 
 os.environ["DATABASE_PATH"] = "test.db"

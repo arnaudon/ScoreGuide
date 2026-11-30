@@ -19,9 +19,9 @@ from sqlmodel import Session, select
 
 from app.db import get_session
 from app.file_helper import file_helper
+from app.models.scores import Score
+from app.models.user import User
 from app.users import get_current_user
-from shared.scores import Score
-from shared.user import User
 
 logger = logging.getLogger(__name__)
 

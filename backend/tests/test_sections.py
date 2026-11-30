@@ -8,10 +8,11 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
 from app import sections
+from app.models.scores import Score, Scores, ScoreSection
+from app.models.user import User
 from app.rate_limit import limiter
 from app.toc import DetectedSection
-from shared.scores import Score, Scores, ScoreSection
-from shared.user import User
+from tests.ids import id_of
 
 PNG = b"\x89PNG\r\n\x1a\nfake"
 # Captured before conftest's autouse fixture stubs it out for other tests.
@@ -61,7 +62,7 @@ def test_sections_empty(client: TestClient, test_scores: Scores):
 
 def test_generate_and_fetch(client: TestClient, test_scores: Scores, monkeypatch):
     """Generation stores sections + incipits; regenerating replaces them."""
-    score_id = _score(test_scores).id
+    score_id = id_of(_score(test_scores))
     calls = _fake_extract(
         monkeypatch,
         [
@@ -103,7 +104,7 @@ def test_generate_and_fetch(client: TestClient, test_scores: Scores, monkeypatch
 
 
 def test_generate_failure_reports_error(client: TestClient, test_scores: Scores, monkeypatch):
-    score_id = _score(test_scores).id
+    score_id = id_of(_score(test_scores))
     _fake_extract(monkeypatch, RuntimeError("boom"))
     client.post(f"/scores/{score_id}/sections/generate")
     sections.wait_idle()
@@ -113,7 +114,7 @@ def test_generate_failure_reports_error(client: TestClient, test_scores: Scores,
 def test_generate_while_running_does_not_queue_twice(
     client: TestClient, test_scores: Scores, monkeypatch
 ):
-    score_id = _score(test_scores).id
+    score_id = id_of(_score(test_scores))
     calls = _fake_extract(monkeypatch, [])
     sections._jobs[score_id] = "running"
     response = client.post(f"/scores/{score_id}/sections/generate")
@@ -167,7 +168,7 @@ def test_incipit_wrong_score_or_missing_file(
 def test_delete_score_removes_sections(
     client: TestClient, session: Session, test_scores: Scores, monkeypatch, data_path
 ):
-    score_id = _score(test_scores).id
+    score_id = id_of(_score(test_scores))
     _fake_extract(
         monkeypatch, [DetectedSection(title="Allegro", page=1, source="ocr", incipit_png=PNG)]
     )
@@ -217,7 +218,7 @@ def test_confidence_from_sources():
 
 def test_outdated_version_is_reported(client: TestClient, session: Session, test_scores: Scores):
     """Entries built by an older detector report their version for a rebuild prompt."""
-    score_id = _score(test_scores).id
+    score_id = id_of(_score(test_scores))
     session.add(ScoreSection(score_id=score_id, title="Old", page=1, source="text", version=0))
     session.commit()
     data = client.get(f"/scores/{score_id}/sections").json()
@@ -310,7 +311,7 @@ def test_job_for_a_deleted_or_changed_score_stores_nothing(
     [score] = _scores(session, test_user, 1)
     engine = session.get_bind()
     assert isinstance(engine, Engine)
-    sections.generate_sections(score.id, "other.pdf", engine)  # the score moved on
+    sections.generate_sections(id_of(score), "other.pdf", engine)  # the score moved on
     sections.generate_sections(999999, "real_score.pdf", engine)  # deleted
     assert session.exec(select(ScoreSection)).all() == []
     assert sections._jobs == {}

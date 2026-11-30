@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from sqlmodel import Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
-    from shared.scores import Score
+    from app.models.scores import Score
 
 
 class User(SQLModel, table=True):
