@@ -41,7 +41,7 @@ describe('ActivityStats.svelte', () => {
 			])
 		});
 		await expect.element(page.getByText('+4 in 30 days', { exact: true })).toBeInTheDocument();
-		await expect.element(page.getByText('+100 % vs the 30 days before')).toBeInTheDocument();
+		await expect.element(page.getByText(/vs the 30 days before/)).toHaveTextContent('+100 %');
 		await expect.element(page.getByText('5 scores added')).toBeInTheDocument();
 		await expect.element(page.getByRole('img', { name: 'Accounts' })).toBeInTheDocument();
 		await expect
