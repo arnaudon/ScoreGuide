@@ -17,6 +17,7 @@
 	import { listFeatures, type ListFeatures } from '#lib/tables.js';
 	import DataTableSortButton from '../db-viewer/data-table-sort-button.svelte';
 	import EditPlanDialog from './EditPlanDialog.svelte';
+	import ActivityStats from './ActivityStats.svelte';
 	import type { AdminUser, UsageRow } from '#lib/types.js';
 	import {
 		MICRO,
@@ -259,6 +260,14 @@
 <div class="mb-3 flex items-center justify-between">
 	<h1 class="text-fancy-title text-foreground text-2xl font-bold">{m.admin_dashboard()}</h1>
 </div>
+
+{#if data.activity}
+	<section class="bg-card text-card-foreground shadow-card mb-4 rounded-md border p-4 sm:p-5">
+		<h2 class="text-fancy-title mb-2 text-xl font-semibold">{m.admin_activity()}</h2>
+		<p class="text-muted-foreground mb-4 text-sm">{m.admin_activity_desc()}</p>
+		<ActivityStats summary={data.activity} />
+	</section>
+{/if}
 
 <div class="mb-4 grid gap-4 md:grid-cols-2">
 	<div class="bg-card text-card-foreground shadow-card rounded-md border p-4 sm:p-5">

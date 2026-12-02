@@ -33,6 +33,7 @@ from app import (
     llm,
     plans,
     sections,
+    stats,
     thumbnails,
     uploads,
     users,
@@ -264,6 +265,7 @@ def add_score(
     db_score.pdf_size = _pdf_size(db_score.pdf_path, session)
     session.add(db_score)
     session.commit()
+    stats.record(session, "scores_added")
     session.refresh(db_score)
     if db_score.pdf_path:
         # Skipped when the queue is full: the reader offers a Rebuild.
