@@ -5,7 +5,14 @@ import { apiFetch } from '#lib/server/fetchApi.js';
 import * as m from '#lib/paraglide/messages.js';
 import { detailMessage } from '#lib/apiError.js';
 import { parsePrices } from '#lib/modelPrices.js';
-import type { Credentials, ImslpProgress, PlanSettings, TocReport, UsageRow } from '#lib/types.js';
+import type {
+	Credentials,
+	ImslpProgress,
+	PlanSettings,
+	StatsSummary,
+	TocReport,
+	UsageRow
+} from '#lib/types.js';
 
 const CREDENTIAL_NAMES = ['infomaniak_api_key', 'infomaniak_product_id'];
 
@@ -69,6 +76,12 @@ export const load: PageServerLoad = async ({ cookies, fetch, url }) => {
 			planSettings = await plansResponse.json();
 		}
 
+		let activity: StatsSummary | null = null;
+		const activityResponse = await api('/admin/stats');
+		if (activityResponse.ok) {
+			activity = await activityResponse.json();
+		}
+
 		// This month's usage (users table) and the month picked for the usage table.
 		const month = MONTH.test(url.searchParams.get('month') ?? '')
 			? (url.searchParams.get('month') as string)
@@ -92,6 +105,7 @@ export const load: PageServerLoad = async ({ cookies, fetch, url }) => {
 			credentials,
 			tocReports,
 			planSettings,
+			activity,
 			usageNow,
 			usageMonth,
 			month
@@ -110,6 +124,7 @@ export const load: PageServerLoad = async ({ cookies, fetch, url }) => {
 		credentials: null as Credentials | null,
 		tocReports: [] as TocReport[],
 		planSettings: null as PlanSettings | null,
+		activity: null as StatsSummary | null,
 		usageNow: [] as UsageRow[],
 		usageMonth: [] as UsageRow[],
 		month: ''

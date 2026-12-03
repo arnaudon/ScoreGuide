@@ -1,6 +1,6 @@
 """User models."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from sqlmodel import Field, Relationship, SQLModel
@@ -33,6 +33,9 @@ class User(SQLModel, table=True):
     ai_allowance: int | None = Field(default=None)
     storage_limit_mb: int | None = Field(default=None)
     last_login: datetime | None = None
+    # The last day (UTC) the account used the app: lets app.stats count each
+    # account once a day. Never shown next to a name.
+    last_seen: date | None = None
     # Confirmed by clicking the emailed link; gates AI credits and uploads
     # when email verification is on (see backend app.config).
     email_verified: bool = Field(default=False)

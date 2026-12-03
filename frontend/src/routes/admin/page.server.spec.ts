@@ -17,6 +17,7 @@ const EMPTY_DEFAULTS = {
 	credentials: null,
 	tocReports: [],
 	planSettings: null,
+	activity: null,
 	usageNow: [],
 	usageMonth: [],
 	month: ''
@@ -24,6 +25,14 @@ const EMPTY_DEFAULTS = {
 const PLANS = {
 	limits: { free: { ai_tokens: 1, storage_mb: 2 }, pro: { ai_tokens: 3, storage_mb: 4 } },
 	weights: {}
+};
+const ACTIVITY = {
+	today: '2026-12-02',
+	total_users: 7,
+	active_today: 1,
+	active_7d: 2,
+	active_30d: 3,
+	days: []
 };
 const USAGE = [{ user_id: 1, username: 'alice', requests: 2, cost: 10 }];
 const URL_ = (search = '') => new URL(`http://localhost/admin${search}`);
@@ -62,6 +71,7 @@ describe('admin load', () => {
 			.mockResolvedValueOnce(jsonResponse(CREDENTIALS)) // /admin/credentials
 			.mockResolvedValueOnce(jsonResponse(REPORTS)) // /admin/toc-reports
 			.mockResolvedValueOnce(jsonResponse(PLANS)) // /admin/plans
+			.mockResolvedValueOnce(jsonResponse(ACTIVITY)) // /admin/stats
 			.mockResolvedValueOnce(jsonResponse(USAGE)); // /admin/usage
 		const result = await load(
 			event({ cookies: makeCookies({ access_token: 'tok' }), fetch, url: URL_('?month=bad') })
@@ -74,6 +84,7 @@ describe('admin load', () => {
 			credentials: CREDENTIALS,
 			tocReports: REPORTS,
 			planSettings: PLANS,
+			activity: ACTIVITY,
 			usageNow: USAGE,
 			usageMonth: USAGE,
 			month: ''

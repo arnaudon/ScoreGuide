@@ -262,3 +262,25 @@ export interface TocReport {
 	resolved: boolean;
 	created_at: string;
 }
+
+/** Matches `app.models.stats.DailyStats`: one day of anonymous app-wide counts. */
+export interface DailyStats {
+	day: string;
+	active_users: number;
+	new_users: number;
+	demo_visits: number;
+	scores_added: number;
+	total_users: number;
+	active_7d: number;
+	active_30d: number;
+}
+
+/** Matches `app.models.stats.StatsSummary` (`GET /admin/stats`). */
+export interface StatsSummary {
+	today: string;
+	total_users: number;
+	active_today: number;
+	active_7d: number;
+	active_30d: number;
+	days: DailyStats[];
+}

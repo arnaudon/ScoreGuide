@@ -16,10 +16,11 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
 
-from app import config
+from app import config, stats
 from app.db import get_session
 from app.email_utils import send_email_safely
 from app.models.scores import Score
+from app.models.stats import StatsSummary
 from app.models.usage import UsageSummary
 from app.models.user import User
 from app.rate_limit import limiter
@@ -326,6 +327,7 @@ def get_current_user(
     endpoints in one place.
     """
     user = get_current_user_from_token(token, session)
+    stats.mark_seen(user, session)
     if user.role == DEMO_ROLE and request.method not in READ_ONLY_METHODS:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -346,6 +348,7 @@ def demo_login(request: Request, session: Session = Depends(get_session)) -> Tok
     user = get_user(config.DEMO_USERNAME, session) if config.DEMO_USERNAME else None
     if user is None or user.role != DEMO_ROLE:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Demo not available")
+    stats.record(session, "demo_visits")
     access_token = create_session_token(user, timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
     return Token(access_token=access_token, token_type="bearer")
 
@@ -515,6 +518,7 @@ def add_user(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Username or email already taken"
         ) from exc
+    stats.record(session, "new_users")
     session.refresh(db_user)
     if config.EMAIL_VERIFICATION:
         send_verification_email(db_user, background_tasks)
@@ -586,6 +590,14 @@ def update_user(
         session.refresh(current_user)
 
     return current_user
+
+
+@router.get("/admin/stats")
+def get_stats(
+    _: Annotated[User, Depends(get_admin_user)], session: Session = Depends(get_session)
+) -> StatsSummary:
+    """Growth figures: anonymous daily counts, no per-user data."""
+    return stats.summary(session)
 
 
 @router.get("/is_admin")
