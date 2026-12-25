@@ -651,9 +651,9 @@ def set_favorite(
 def get_scores(
     current_user: Annotated[User, Depends(get_current_user)],
     session: Session = Depends(get_session),
-):
+) -> list[Score]:  # typed: FastAPI writes the JSON about twice as fast
     """Get all scores from the db."""
-    return session.exec(select(Score).where(Score.user_id == current_user.id)).all()
+    return list(session.exec(select(Score).where(Score.user_id == current_user.id)).all())
 
 
 @app.post("/imslp_agent")
