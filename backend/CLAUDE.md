@@ -54,6 +54,7 @@ Infomaniak only: `infomaniak:<model>` (OpenAI-compatible, `https://api.infomania
 
 ## Uploads & storage (`app/uploads.py`, `app/file_helper.py`)
 
+- **PDFium** is not thread-safe: every pypdfium2 call holds `app.pdfium_lock.PDFIUM_LOCK`, and pages, bitmaps and documents are closed explicitly under it.
 - **Storage backend**: `file_helper` uses S3 when `S3_ENDPOINT` is set, else disk under `DATA_PATH`. PDFs stream with `Cache-Control: private, max-age=86400, immutable`.
 - **Upload rows**: every `POST /pdf` records an `upload` row (owner, `<32 hex>.pdf`, size) first.
 - **`pdf_path`**: a score's `pdf_path` must be empty, unchanged, or an upload of that user (`PDF_NAME_RE`; 422/404 otherwise).

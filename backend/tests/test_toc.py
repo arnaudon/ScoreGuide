@@ -638,7 +638,7 @@ def test_skewed_scan_is_straightened():
 
     pdf = pdfium.PdfDocument(data)
     try:
-        assert len(toc.page_systems(toc._render_gray(pdf[0]))) == 3
+        assert len(toc.page_systems(toc._straighten(toc._render_gray(pdf[0])))) == 3
     finally:
         pdf.close()
 

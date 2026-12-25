@@ -15,12 +15,14 @@ from typing import Annotated
 import pypdfium2 as pdfium
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
+from PIL import Image
 from sqlmodel import Session, select
 
 from app.db import get_session
 from app.file_helper import file_helper
 from app.models.scores import Score
 from app.models.user import User
+from app.pdfium_lock import PDFIUM_LOCK
 from app.users import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -39,26 +41,39 @@ def thumbnail_name(pdf_path: str) -> str:
     return f"thumbnails/{PurePosixPath(pdf_path).stem}.png"
 
 
+def _first_page(data: bytes) -> Image.Image | None:
+    """The PDF's first page in grayscale, or None if it can't be read."""
+    with PDFIUM_LOCK:
+        try:
+            pdf = pdfium.PdfDocument(data)
+        except pdfium.PdfiumError:
+            return None
+        try:
+            if len(pdf) == 0:
+                return None
+            page = pdf[0]
+            width, height = page.get_size()
+            if width <= 0 or height <= 0:
+                return None
+            bitmap = page.render(scale=THUMB_WIDTH / width, grayscale=True)
+            try:
+                return bitmap.to_pil().convert("L")  # a copy: outlives the bitmap
+            finally:
+                bitmap.close()
+        finally:
+            pdf.close()
+
+
 def render(data: bytes) -> bytes | None:
     """The PDF's first page as a small grayscale PNG, or None if it can't be read."""
-    try:
-        pdf = pdfium.PdfDocument(data)
-    except pdfium.PdfiumError:
+    image = _first_page(data)
+    if image is None:
         return None
-    try:
-        if len(pdf) == 0:
-            return None
-        page = pdf[0]
-        width, height = page.get_size()
-        if width <= 0 or height <= 0:
-            return None
-        image = page.render(scale=THUMB_WIDTH / width, grayscale=True).to_pil()
-        image = image.crop((0, 0, image.width, min(image.height, int(image.width * MAX_ASPECT))))
-        buf = io.BytesIO()
-        image.convert("L").save(buf, format="PNG", optimize=True)
-        return buf.getvalue()
-    finally:
-        pdf.close()
+    image = image.crop((0, 0, image.width, min(image.height, int(image.width * MAX_ASPECT))))
+    buf = io.BytesIO()
+    # Not optimize=True: about 6x slower for a file 2% smaller.
+    image.save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def store(pdf_path: str, data: bytes) -> bool:

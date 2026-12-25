@@ -63,6 +63,7 @@ from app.models.scores import (
 from app.models.settings import Setting
 from app.models.usage import AIUsage
 from app.models.user import User
+from app.pdfium_lock import PDFIUM_LOCK
 from app.rate_limit import limiter
 from app.users import (
     get_admin_user,
@@ -836,14 +837,15 @@ def _upload_size(file: UploadFile) -> int:
 
 def _check_pdf(data: bytes) -> None:
     """400 unless pdfium can open the file; 413 past MAX_PDF_PAGES pages."""
-    try:
-        pdf = pdfium.PdfDocument(data)
-    except pdfium.PdfiumError as e:
-        raise HTTPException(status_code=400, detail="This PDF can't be read") from e
-    try:
-        pages = len(pdf)
-    finally:
-        pdf.close()
+    with PDFIUM_LOCK:
+        try:
+            pdf = pdfium.PdfDocument(data)
+        except pdfium.PdfiumError as e:
+            raise HTTPException(status_code=400, detail="This PDF can't be read") from e
+        try:
+            pages = len(pdf)
+        finally:
+            pdf.close()
     if pages == 0:  # pragma: no cover - pdfium already refuses page-less files
         raise HTTPException(status_code=400, detail="This PDF can't be read")
     if pages > config.MAX_PDF_PAGES:
