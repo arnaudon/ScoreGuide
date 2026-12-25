@@ -1,0 +1,22 @@
+[package]
+name = "scoreguide-server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Trial: library, score and annotation requests in Rust, the rest passed to Python"
+
+[dependencies]
+axum = "0.8"
+chrono = "0.4"
+http-body-util = "0.1"
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "derive", "chrono", "json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+
+[profile.release]
+lto = "thin"
+strip = true
