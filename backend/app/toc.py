@@ -37,6 +37,8 @@ import pypdfium2.raw as pdfium_c
 from PIL import Image
 from pypdf import PdfReader
 
+from app.pdfium_lock import PDFIUM_LOCK
+
 # Bump when detection improves enough that existing tables of contents are
 # worth rebuilding: entries store the version that produced them, and the
 # reader offers a rebuild when it is older than this.
@@ -1213,11 +1215,19 @@ _BLANK = np.full((8, 8), 255, dtype=np.uint8)
 
 
 def _render_gray(page: pdfium.PdfPage) -> np.ndarray:
+    """The page as rendered (call with ``PDFIUM_LOCK`` held)."""
     scale = render_scale(page)
     if scale is None:
         return _BLANK
     bitmap = page.render(scale=scale, grayscale=True)
-    gray = np.asarray(bitmap.to_pil().convert("L"))
+    try:
+        return np.asarray(bitmap.to_pil().convert("L"))  # a copy: outlives the bitmap
+    finally:
+        bitmap.close()
+
+
+def _straighten(gray: np.ndarray) -> np.ndarray:
+    """``gray`` rotated so that its staff lines are horizontal, if that helps."""
     angle = skew_angle(gray)
     if abs(angle) < 0.05:
         return gray
@@ -1226,6 +1236,34 @@ def _render_gray(page: pdfium.PdfPage) -> np.ndarray:
     )
     # Rotating blurs thin lines a little: keep it only when it finds more staves.
     return rotated if len(find_staves(rotated)) > len(find_staves(gray)) else gray
+
+
+def _page_gray(pdf: pdfium.PdfDocument, index: int) -> np.ndarray:
+    """Page ``index`` rendered and straightened."""
+    with PDFIUM_LOCK:
+        page = pdf[index]
+        try:
+            gray = _render_gray(page)
+        finally:
+            page.close()
+    return _straighten(gray)
+
+
+def _read_page(pdf: pdfium.PdfDocument, index: int) -> tuple[np.ndarray, list[TextLine], bool]:
+    """Page ``index`` rendered and straightened, its text lines, and whether to OCR it.
+
+    Scans have no text layer, or a hidden OCR one that is mostly garbage on
+    music: their headings are read with Tesseract too.
+    """
+    with PDFIUM_LOCK:
+        page = pdf[index]
+        try:
+            gray = _render_gray(page)
+            lines = text_lines(page)
+            scanned = not lines or is_scanned(page)
+        finally:
+            page.close()
+    return _straighten(gray), lines, scanned
 
 
 @dataclass
@@ -1469,18 +1507,20 @@ def extract_sections(
         return time.monotonic() > deadline
 
     outline = outline_sections(data)
-    pdf = pdfium.PdfDocument(data)
+    with PDFIUM_LOCK:
+        pdf = pdfium.PdfDocument(data)
     try:
         limit = (
             (OUTLINE_MAX_PAGES if outline_max_pages is None else outline_max_pages)
             if outline
             else (MAX_PAGES if max_pages is None else max_pages)
         )
-        n = min(len(pdf), limit)
+        with PDFIUM_LOCK:
+            n = min(len(pdf), limit)
 
         for sec in outline:
             if sec.page <= n and not out_of_time():
-                gray = _render_gray(pdf[sec.page - 1])
+                gray = _page_gray(pdf, sec.page - 1)
                 systems = page_systems(gray)
                 if systems:
                     sec.incipit_png = crop_incipit(gray, systems[0])
@@ -1494,13 +1534,9 @@ def extract_sections(
             if out_of_time():
                 logger.warning("table of contents: out of time after %d of %d pages", i, n)
                 break
-            page = pdf[i]
-            gray = _render_gray(page)
+            gray, lines, scanned = _read_page(pdf, i)
             systems = page_systems(gray)
-            lines = text_lines(page)
-            # Scans have no text layer, or a hidden OCR one that is mostly
-            # garbage on music: read the headings with Tesseract too.
-            scanned = bool(systems) and (not lines or is_scanned(page))
+            scanned = scanned and bool(systems)
             ocr = ocr_headings(gray, systems) if scanned else []
             title = ocr_title(gray, systems) if scanned else OcrText()
             ink = gray < INK
@@ -1516,7 +1552,7 @@ def extract_sections(
             st = kept[entry.start][0]
             incipit = None
             if entry.incipit and not out_of_time():
-                gray = _render_gray(pdf[st.info.number - 1])
+                gray = _page_gray(pdf, st.info.number - 1)
                 incipit = crop_incipit(gray, st.info.systems[st.sys_idx])
             sec = DetectedSection(
                 title=entry.title or str(len(detected) + 1),
@@ -1530,4 +1566,5 @@ def extract_sections(
             return _merge_outline(outline, detected)
         return [sec for _, _, sec in detected]
     finally:
-        pdf.close()
+        with PDFIUM_LOCK:
+            pdf.close()
