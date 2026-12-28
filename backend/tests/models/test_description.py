@@ -38,3 +38,9 @@ def test_text_with_line_breaks_or_without_headings_is_left_alone():
     assert reflow("## History\nText") == "## History\nText"
     assert reflow("A short text - with a dash.") == "A short text - with a dash."
     assert reflow("") == ""
+
+
+def test_headings_without_a_space_are_split_too():
+    assert reflow("##History Written in 1828. ##Playing it - Voice it.") == (
+        "## History\nWritten in 1828.\n\n## Playing it\n- Voice it."
+    )

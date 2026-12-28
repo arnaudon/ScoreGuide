@@ -685,8 +685,21 @@ _LOST_CR = re.compile(r"(?<=[\w.!?:;)\]])r(?=## |- \S)")
 _LOST_CR_HEADING = re.compile(r"(## (?:" + "|".join(re.escape(h) for h in HEADINGS) + r"))r(?=\S)")
 
 
+# A longer "heading" is a whole text written on one line under a heading of the
+# model's own ("## Background Written in 1828…"), which reflow can't split.
+HEADING_MAX_LENGTH = 100
+# How often a description with only headings is asked again. Each retry resends
+# the whole run, and a model that did it twice keeps doing it.
+HEADINGS_ONLY_RETRIES = 2
+
+
+def _only_headings(text: str) -> bool:
+    lines = (ln.strip() for ln in text.splitlines())
+    return all(ln.startswith("#") and len(ln) <= HEADING_MAX_LENGTH for ln in lines if ln)
+
+
 @complete_agent.output_validator
-def _plain_line_breaks(output: ScoreCompletion) -> ScoreCompletion:
+def _plain_line_breaks(ctx: RunContext[CompleteDeps], output: ScoreCompletion) -> ScoreCompletion:
     """Descriptions are plain text, one paragraph or list item per line. Some
     models break lines with HTML ("<br>") or escape them ("\\n"): turn both
     into real line breaks, or a whole description reads as one heading line."""
@@ -701,15 +714,17 @@ def _plain_line_breaks(output: ScoreCompletion) -> ScoreCompletion:
         # The sections written on one line, spaces for line breaks.
         setattr(output, name, reflow(text))
     for name in ("long_description", "long_description_fr"):
-        body = [
-            ln for ln in getattr(output, name).splitlines() if ln.strip() and not ln.startswith("#")
-        ]
-        if not body:
-            # Seen with Kimi: the answer cut after its first heading line.
+        if not _only_headings(getattr(output, name)):
+            continue
+        # Seen with Kimi: the answer cut after its first heading line.
+        logger.warning("complete agent: %s has only headings (retry %d)", name, ctx.retry)
+        if ctx.retry < HEADINGS_ONLY_RETRIES:
             raise ModelRetry(
                 f"{name} has only headings: write the whole text again, with the line breaks "
                 "written as \\n in the JSON string (never raw control characters)."
             )
+        # Keep the rest of the paid answer; an empty field keeps the stored text.
+        setattr(output, name, "")
     return output
 
 

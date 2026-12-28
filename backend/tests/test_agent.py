@@ -4,7 +4,10 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from pydantic_ai import RunContext
 from pydantic_ai.exceptions import IncompleteToolCall, ModelHTTPError, UsageLimitExceeded
+from pydantic_ai.models.test import TestModel
+from pydantic_ai.usage import RunUsage
 
 from app import agent
 from app.models.responses import FullResponse, ImslpResponse, Response
@@ -187,8 +190,6 @@ def _failing(error: Exception):
 @pytest.mark.asyncio
 async def test_run_complete_agent_success():
     """The test model's answer fills the score; what it left empty keeps the stored value."""
-    from pydantic_ai.models.test import TestModel
-
     score = Score(title="test", composer="test", instrumentation="Piano", style="old")
     answer = {
         "title": "Test",
@@ -211,8 +212,6 @@ async def test_run_complete_agent_success():
 @pytest.mark.asyncio
 async def test_complete_agent_restores_lines_of_a_one_line_description():
     """Kimi wrote the sections on one line ("every field is a single line")."""
-    from pydantic_ai.models.test import TestModel
-
     one_line = "## History Written in 1893. ## Playing it - Voice it. - Little pedal."
     answer = {"title": "T", "composer": "C", "short_description": "s"} | {
         "short_description_fr": "s",
@@ -363,8 +362,6 @@ async def test_agents_cap_output_tokens(monkeypatch):
 @pytest.mark.asyncio
 async def test_run_complete_agent_requires_descriptions():
     """The output schema makes the descriptions required, and the score keeps its owner."""
-    from pydantic_ai.models.test import TestModel
-
     schema = agent.ScoreCompletion.model_json_schema()
     assert {
         "short_description",
@@ -422,8 +419,6 @@ async def test_run_complete_agent_tidies_details_and_reads_contents():
 
 
 async def test_run_complete_agent_keeps_title_of_another_work():
-    from pydantic_ai.models.test import TestModel
-
     score = Score(title="D 960", composer="Schubert")
     model = TestModel(
         call_tools=[],
@@ -441,6 +436,12 @@ async def test_run_complete_agent_keeps_title_of_another_work():
     assert (result.title, result.composer) == ("D 960", "Schubert")
 
 
+def _validated(output: agent.ScoreCompletion, retry: int = 0) -> agent.ScoreCompletion:
+    """``output`` through the completion agent's validator, after ``retry`` retries."""
+    ctx = RunContext(deps=agent.CompleteDeps(), model=TestModel(), usage=RunUsage(), retry=retry)
+    return agent._plain_line_breaks(ctx, output)
+
+
 def _completion(long_description: str, long_description_fr: str = "## Histoire\nTexte."):
     return agent.ScoreCompletion(
         title="t",
@@ -454,7 +455,7 @@ def _completion(long_description: str, long_description_fr: str = "## Histoire\n
 
 def test_escaped_line_breaks_that_lost_their_backslash_are_restored():
     """Kimi (through Infomaniak) wrote 'r' where the line breaks were."""
-    out = agent._plain_line_breaks(
+    out = _validated(
         _completion("## HistoryrWritten in 1828.r## Playing itr- Voice it.r- Little pedal.")
     )
     assert out.long_description.splitlines() == [
@@ -473,9 +474,27 @@ def test_a_description_with_only_headings_is_asked_again():
     from pydantic_ai import ModelRetry
 
     with pytest.raises(ModelRetry, match="long_description has only headings"):
-        agent._plain_line_breaks(_completion("## History"))
+        _validated(_completion("## History"))
     with pytest.raises(ModelRetry, match="long_description_fr"):
-        agent._plain_line_breaks(_completion("## History\nText.", "## Histoire"))
+        _validated(_completion("## History\nText.", "## Histoire"))
+
+
+def test_a_text_on_one_line_under_an_unknown_heading_is_not_only_headings():
+    text = "## Background " + "Written in 1828, his last year, and published in 1839. " * 3
+    assert _validated(_completion(text)).long_description == text.strip()
+
+
+@pytest.mark.asyncio
+async def test_descriptions_that_stay_headings_do_not_lose_the_answer():
+    """Six answers in a row had only headings, and the paid run ended in a 500."""
+    args = _completion("## History", "## Histoire").model_dump()
+    args |= {"title": "D 960", "composer": "Franz Schubert", "year": 1828}
+    usage = RunUsage()
+    score = Score(title="D 960", composer="Schubert", long_description="Stored text.")
+    model = TestModel(call_tools=[], custom_output_args=args)
+    result = await agent.run_complete_agent(score, model=model, usage=usage)
+    assert (result.year, result.long_description) == (1828, "Stored text.")
+    assert usage.requests == 1 + agent.HEADINGS_ONLY_RETRIES
 
 
 def test_an_answer_without_a_score_is_sent_back_once():

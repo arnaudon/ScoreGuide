@@ -28,7 +28,7 @@ def reflow(text: str) -> str:
     list ("- …") gets one item per line. Text that already has line breaks,
     or no headings, is left alone.
     """
-    if "\n" in text or "## " not in text:
+    if "\n" in text or "##" not in text:
         return text
     text = _HEADING.sub(lambda m: f"\n\n## {m.group(1)}\n", text)
     text = _ANY_HEADING.sub("\n\n", text).strip()
