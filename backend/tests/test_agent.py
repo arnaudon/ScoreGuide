@@ -7,8 +7,9 @@ import pytest
 from pydantic_ai.exceptions import IncompleteToolCall, ModelHTTPError, UsageLimitExceeded
 
 from app import agent
+from app.imslp import normalize
 from app.models.responses import FullResponse, ImslpResponse, Response
-from app.models.scores import Difficulty, Score, Scores
+from app.models.scores import IMSLP, Difficulty, Score, Scores
 from app.models.user import User
 
 
@@ -494,3 +495,76 @@ def test_an_answer_without_a_score_is_sent_back_once():
     assert agent._attach_scores(ctx, Response(response="x", score_id=7)).score_id == 7
     empty = MagicMock(deps=agent.Deps(user=User(username="a"), scores=Scores(scores=[])), retry=0)
     assert agent._attach_scores(empty, Response(response="Your library is empty.")).response
+
+
+def _imslp_works(session, monkeypatch) -> dict[str, int]:
+    """A small catalogue the agent's search tool reads: title -> id."""
+    monkeypatch.setattr(agent.db, "engine", session.get_bind())
+    works = [
+        IMSLP(title=t, composer=c, instrumentation=i, permlink=t, search_text=normalize(f"{t} {c}"))
+        for t, c, i in (
+            ("Piano Sonata, D.960", "Schubert, Franz", "piano"),
+            ("Arpeggione Sonata, D.821", "Schubert, Franz", "arpeggione, piano"),
+            ("Sonata on a Theme by Schubert", "Nobody, Ann", "piano"),
+            ("Piano Sonata No.1", "Beethoven, Ludwig van", "piano"),
+            ("Cello Sonata", "Offenbach, Jacques", "cello, piano"),
+        )
+    ]
+    session.add_all(works)
+    session.commit()
+    return {w.title: w.id for w in works if w.id is not None}
+
+
+def test_search_catalogue(session, monkeypatch):
+    """A composer's name only finds their own works, in any order and case."""
+    ids = _imslp_works(session, monkeypatch)
+
+    def search(**kwargs):
+        found = json.loads(agent.search_catalogue(**kwargs))
+        assert found["total"] == len(found["works"]) and not found["approximate"]
+        return {w["id"] for w in found["works"]}
+
+    schubert = {ids["Piano Sonata, D.960"], ids["Arpeggione Sonata, D.821"]}
+    assert search(composer="Franz SCHUBERT", words="sonata") == schubert
+    assert search(composer="Schubert", instrument="piano", solo=True) == {
+        ids["Piano Sonata, D.960"]
+    }
+    assert ids["Sonata on a Theme by Schubert"] in search(words="schubert sonata")
+    assert search(composer="F. Schubert", words="sonata") == schubert
+    assert search(composer="Bach", words="sonata") == set()  # not Offenbach
+    assert search(composer="Debussy", words="sonata") == set()
+    assert "Give a composer" in agent.search_catalogue(composer=" ;")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrects", [True, False])
+async def test_imslp_agent_only_returns_found_ids(session, monkeypatch, corrects):
+    """Ids that no tool returned are sent back once, then dropped."""
+    from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    ids = _imslp_works(session, monkeypatch)
+    wanted, invented = ids["Piano Sonata, D.960"], ids["Piano Sonata No.1"]
+    retries = []
+
+    def answer(messages, info: AgentInfo):
+        last = messages[-1].parts[0]
+        if len(messages) == 1:
+            args = {"composer": "Schubert", "words": "sonata"}
+            return ModelResponse(parts=[ToolCallPart("search_catalogue", args)])
+        if isinstance(last, ToolReturnPart) and last.tool_name != "search_catalogue":
+            retries.append(last.content)
+        score_ids = [wanted] if retries and corrects else [wanted, invented, wanted]
+        output = {"response": "Here.", "score_ids": score_ids}
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, output)])
+
+    with agent.imslp_agent.override(toolsets=[]):
+        result = await agent.run_imslp_agent("Schubert sonata", model=FunctionModel(answer))
+    assert result.response.score_ids == [wanted]
+    assert len(retries) == 1 and str(invented) in retries[0]
+
+
+def test_imslp_result_ids_from_sql():
+    """``execute_sql`` returns the rows as Python's repr; pageid is not an id."""
+    rows = "[{'id': 20001, 'title': 'Sonata', 'pageid': 90001}, {'id': 7}]"
+    assert agent._RESULT_ID_RE.findall(rows) == ["20001", "7"]
