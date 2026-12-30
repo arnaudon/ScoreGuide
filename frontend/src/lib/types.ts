@@ -136,6 +136,8 @@ export interface User {
 	last_login: string | null;
 	/** False until the emailed confirmation link is opened (when verification is on). */
 	email_verified?: boolean;
+	/** Two-step login is on (admins only can turn it on). */
+	totp_enabled?: boolean;
 	/** Plan limits and use so far (only from `GET /user`). */
 	usage?: UsageSummary | null;
 }

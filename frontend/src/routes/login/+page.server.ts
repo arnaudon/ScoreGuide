@@ -23,6 +23,8 @@ export const actions: Actions = {
 		body.append('password', password.toString());
 		const rememberMe = remember === 'on';
 		if (rememberMe) body.append('remember', 'true');
+		const otp = data.get('otp')?.toString().trim();
+		if (otp) body.append('otp', otp);
 
 		const api = apiFetch(fetch, undefined);
 		const answer = await callBackend(() =>
@@ -36,9 +38,18 @@ export const actions: Actions = {
 			return fail(503, { username: username.toString(), error: m.err_service_unavailable() });
 		}
 		if (!answer.res.ok) {
+			const detail = answer.data.detail;
+			// Two-step login: the password was right, ask for the code as well.
+			const needsOtp = detail === 'OTP_REQUIRED' || detail === 'OTP_INVALID';
 			return fail(answer.res.status, {
 				username: username.toString(),
-				error: detailMessage(answer.data.detail, m.err_login_failed())
+				needsOtp,
+				error:
+					detail === 'OTP_REQUIRED'
+						? m.login_otp_required()
+						: detail === 'OTP_INVALID'
+							? m.err_otp_invalid()
+							: detailMessage(detail, m.err_login_failed())
 			});
 		}
 		const accessToken = answer.data.access_token as string;

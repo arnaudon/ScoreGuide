@@ -5,6 +5,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import type { PageProps } from './$types';
 	import UsageMeters from '#lib/components/UsageMeters.svelte';
+	import TwoStepSection from './TwoStepSection.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 
 	let { data, form }: PageProps = $props();
@@ -202,6 +203,10 @@
 						</Button>
 					</form>
 				</section>
+			{/if}
+
+			{#if data.isAdmin}
+				<TwoStepSection enabled={data.user.totp_enabled === true} {form} />
 			{/if}
 
 			<!-- Right of access / portability (nFADP): every account, demo included. -->

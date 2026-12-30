@@ -565,5 +565,17 @@
 	"admin_stats_new_accounts": "New accounts",
 	"admin_stats_scores": "Scores added",
 	"admin_stats_demo": "Demo visits",
-	"chart_point": "{day}: {value}"
+	"chart_point": "{day}: {value}",
+	"otp_code": "Authenticator code",
+	"login_otp_required": "Enter the 6-digit code from your authenticator app, with your password.",
+	"err_otp_invalid": "Wrong or already used code.",
+	"err_two_step": "Two-step login could not be updated.",
+	"two_step_title": "Two-step login",
+	"two_step_on": "On: signing in asks for a code from your authenticator app.",
+	"two_step_off": "Off. Ask for a code from an authenticator app at each sign-in.",
+	"two_step_start": "Set up",
+	"two_step_secret": "Add this key to your authenticator app, then enter the code it shows.",
+	"two_step_open": "Open in authenticator app",
+	"two_step_turn_on": "Turn on",
+	"two_step_turn_off": "Turn off"
 }

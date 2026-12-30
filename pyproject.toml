@@ -59,3 +59,7 @@ ignore = [
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
 
+
+[tool.uv]
+# Supply chain: ignore releases younger than a week (Dependabot waits too).
+exclude-newer = "7 days"

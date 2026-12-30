@@ -116,6 +116,66 @@ export const actions: Actions = {
 		return { form: 'password', success: true };
 	},
 
+	totp_setup: async ({ request, cookies, fetch }) => {
+		const token = cookies.get('access_token');
+		if (!token) return fail(401, { error: m.err_unauthorized() });
+
+		const password = (await request.formData()).get('current_password');
+		const api = apiFetch(fetch, token);
+		const answer = await callBackend(() =>
+			api('/user/totp/setup', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ password: password?.toString() ?? '' })
+			})
+		);
+
+		if (!answer) return fail(503, { form: 'totp', error: m.err_service_unavailable() });
+		if (!answer.res.ok) {
+			return fail(answer.res.status, {
+				form: 'totp',
+				error: detailMessage(answer.data.detail, m.err_two_step())
+			});
+		}
+		return {
+			form: 'totp',
+			setup: { secret: String(answer.data.secret), uri: String(answer.data.uri) }
+		};
+	},
+
+	// Turns two-step login on or off; both take a current code.
+	totp_toggle: async ({ request, cookies, fetch }) => {
+		const token = cookies.get('access_token');
+		if (!token) return fail(401, { error: m.err_unauthorized() });
+
+		const data = await request.formData();
+		const enable = data.get('enable') === 'true';
+		const api = apiFetch(fetch, token);
+		const answer = await callBackend(() =>
+			api(enable ? '/user/totp/enable' : '/user/totp/disable', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ code: data.get('code')?.toString() ?? '' })
+			})
+		);
+
+		// A wrong code keeps the secret on screen, to try again with the next one.
+		const setup = enable
+			? { secret: String(data.get('secret')), uri: String(data.get('uri')) }
+			: undefined;
+		if (!answer) return fail(503, { form: 'totp', error: m.err_service_unavailable(), setup });
+		if (!answer.res.ok) {
+			const detail = answer.data.detail;
+			return fail(answer.res.status, {
+				form: 'totp',
+				setup,
+				error:
+					detail === 'OTP_INVALID' ? m.err_otp_invalid() : detailMessage(detail, m.err_two_step())
+			});
+		}
+		return { form: 'totp', success: true };
+	},
+
 	delete_account: async ({ cookies, fetch }) => {
 		const token = cookies.get('access_token');
 		if (!token) return fail(401, { error: m.err_unauthorized() });

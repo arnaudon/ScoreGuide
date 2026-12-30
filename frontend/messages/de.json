@@ -565,5 +565,17 @@
 	"admin_stats_new_accounts": "Neue Konten",
 	"admin_stats_scores": "Hinzugefügte Noten",
 	"admin_stats_demo": "Demo-Besuche",
-	"chart_point": "{day}: {value}"
+	"chart_point": "{day}: {value}",
+	"otp_code": "Authentifizierungscode",
+	"login_otp_required": "Gib den 6-stelligen Code aus deiner Authentifizierungs-App zusammen mit deinem Passwort ein.",
+	"err_otp_invalid": "Falscher oder bereits verwendeter Code.",
+	"err_two_step": "Die Zwei-Faktor-Anmeldung konnte nicht geändert werden.",
+	"two_step_title": "Zwei-Faktor-Anmeldung",
+	"two_step_on": "Aktiv: Bei der Anmeldung wird ein Code aus deiner Authentifizierungs-App verlangt.",
+	"two_step_off": "Inaktiv. Bei jeder Anmeldung einen Code aus einer Authentifizierungs-App verlangen.",
+	"two_step_start": "Einrichten",
+	"two_step_secret": "Füge diesen Schlüssel deiner Authentifizierungs-App hinzu und gib dann den angezeigten Code ein.",
+	"two_step_open": "In der Authentifizierungs-App öffnen",
+	"two_step_turn_on": "Aktivieren",
+	"two_step_turn_off": "Deaktivieren"
 }

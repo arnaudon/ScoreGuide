@@ -588,10 +588,8 @@ def empty(session: Session = Depends(get_session)):
     """Empty the IMSLP table."""
     if _running.locked():
         raise HTTPException(status_code=409, detail="A sync is running")
-    if session.bind and session.bind.dialect.name == "postgresql":
-        session.execute(text("TRUNCATE TABLE imslp RESTART IDENTITY CASCADE;"))  # pragma: no cover
-    else:
-        session.execute(text("DELETE FROM imslp;"))
+    # Not TRUNCATE: the app's database role may only read and write rows.
+    session.execute(text("DELETE FROM imslp;"))
     state = session.get(Setting, STATE_KEY)
     if state:
         session.delete(state)

@@ -40,8 +40,9 @@ services:
       - DB_HOST=db
       # No defaults on purpose: a partially-populated .env should fail
       # loudly instead of silently falling back to postgres/postgres.
-      - DB_USER=${POSTGRES_USER:?}
-      - DB_PASSWORD=${POSTGRES_PASSWORD:?}
+      # The app's limited role (infrastructure/app-role.sql), not the superuser.
+      - DB_USER=scoreguide_app
+      - DB_PASSWORD=${APP_DB_PASSWORD:?}
       - DB_NAME=${POSTGRES_DB:?}
       - AUTH_TYPE=scram-sha-256
       - POOL_MODE=transaction
@@ -52,6 +53,12 @@ services:
 
   pgadmin:
     mem_limit: 512m
+    # Caddy also sits on the shared `web` network, where GardenAI has services with
+    # the same names: it reaches this one by a name only ScoreGuide uses.
+    networks:
+      default:
+        aliases:
+          - scoreguide-pgadmin
     # Pinned by digest to the image running in prod (tag 9.13); bump on purpose.
     image: dpage/pgadmin4@sha256:d243a4bcc02d2ee6b447c601692813531d2d0fbca18b583d9f7f9658da835d81
     logging: *logging
@@ -81,10 +88,12 @@ services:
       - SCHEDULE=@daily
       - S3_PREFIX=database-backups
       - S3_ENDPOINT=https://${S3_ENDPOINT}
-      - S3_BUCKET=${S3_BUCKET}
+      # Their own bucket and keys once the BACKUP_S3_* secrets are set (the deploy
+      # falls back to the app's until then).
+      - S3_BUCKET=${BACKUP_S3_BUCKET:?}
       - S3_REGION=${S3_REGION:-us-east-1}
-      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY}
-      - S3_SECRET_ACCESS_KEY=${S3_SECRET_KEY}
+      - S3_ACCESS_KEY_ID=${BACKUP_S3_ACCESS_KEY:?}
+      - S3_SECRET_ACCESS_KEY=${BACKUP_S3_SECRET_KEY:?}
       - POSTGRES_HOST=db
       - POSTGRES_PORT=5432
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
@@ -125,14 +134,33 @@ services:
 
   backend:
     mem_limit: 2g
+    # Caddy also sits on the shared `web` network, where GardenAI has services with
+    # the same names: it reaches this one by a name only ScoreGuide uses.
+    networks:
+      default:
+        aliases:
+          - scoreguide-backend
     restart: always
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@pgbouncer:5432/${POSTGRES_DB:?}
+      - DATABASE_URL=postgresql://scoreguide_app:${APP_DB_PASSWORD:?}@pgbouncer:5432/${POSTGRES_DB:?}
+      # .env also holds secrets the app has no use for: blank them here, so a
+      # compromised backend can't reach the superuser or the backups.
+      - POSTGRES_PASSWORD=
+      - PGADMIN_DEFAULT_PASSWORD=
+      - BACKUP_PASSPHRASE=
+      - BACKUP_S3_ACCESS_KEY=
+      - BACKUP_S3_SECRET_KEY=
     depends_on:
       - pgbouncer
 
   frontend:
     mem_limit: 512m
+    # Caddy also sits on the shared `web` network, where GardenAI has services with
+    # the same names: it reaches this one by a name only ScoreGuide uses.
+    networks:
+      default:
+        aliases:
+          - scoreguide-frontend
     restart: always
     environment:
       # The public origin, for SvelteKit's CSRF check on form POSTs and for

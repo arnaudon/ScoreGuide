@@ -131,3 +131,12 @@ def test_collection_is_editable(client: TestClient, session: Session, test_score
     assert (
         client.put(f"/scores/{score_id}", json={"collection": False}).json()["collection"] is False
     )
+
+
+def test_render_bounds_extreme_page_shapes():
+    for size in [(1, 14400), (14400, 1)]:
+        png = thumbnails.render(make_pdf(size=size))
+        assert png is not None
+        image = Image.open(io.BytesIO(png))
+        assert max(image.size) <= 2500
+    assert thumbnails.render(make_pdf(size=(10, 20000))) is None

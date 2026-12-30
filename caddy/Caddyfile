@@ -9,10 +9,45 @@ scoreguide.ch {
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
 		-Server
 	}
-	reverse_proxy frontend:3000
+	# Cap request bodies before they reach the app; only the PDF uploads are large
+	# (the app's own, finer limits: frontend/src/lib/server/bodyLimit.ts).
+	@upload path /db-viewer /db-viewer/*
+	request_body @upload {
+		max_size 63MB
+	}
+	@other not path /db-viewer /db-viewer/*
+	request_body @other {
+		max_size 8MB
+	}
+	reverse_proxy scoreguide-frontend:3000
 }
 
 gardenai.scoreguide.ch {
+	# Request body caps. The routes listed take files; everything else is small.
+	@photos path /api/gardens/*/soil-lab/jar-tests/*/photo /api/gardens/*/plantnet/observations /api/gardens/*/plants/*/photos /api/gardens/*/plants/*/diagnose /api/gardens/*/zones/*/checkins /api/gardens/*/trays/*/checks /api/gardens/*/journal/notes /api/gardens/*/journal/transcribe
+	request_body @photos {
+		max_size 12MB
+	}
+	@scan_parts path /api/gardens/*/scans/uploads/*/parts/*
+	request_body @scan_parts {
+		max_size 9MB
+	}
+	@leaf_results path /api/internal/leaves/*/result
+	request_body @leaf_results {
+		max_size 32MB
+	}
+	@species_import path /api/admin/species-reference/import
+	request_body @species_import {
+		max_size 52MB
+	}
+	@scan_results path /api/internal/scans/*/result
+	request_body @scan_results {
+		max_size 1750MB
+	}
+	@small not path /api/gardens/*/soil-lab/jar-tests/*/photo /api/gardens/*/plantnet/observations /api/gardens/*/plants/*/photos /api/gardens/*/plants/*/diagnose /api/gardens/*/zones/*/checkins /api/gardens/*/trays/*/checks /api/gardens/*/journal/notes /api/gardens/*/journal/transcribe /api/gardens/*/scans/uploads/*/parts/* /api/internal/leaves/*/result /api/admin/species-reference/import /api/internal/scans/*/result
+	request_body @small {
+		max_size 2MB
+	}
 	# Developer docs: GardenAI's MkDocs site (docs_garden, nginx on :80).
 	# Its nginx serves /docs/ itself, so the prefix is kept.
 	redir /docs /docs/ 308
@@ -29,9 +64,9 @@ gardenai.scoreguide.ch {
 }
 
 :8000 {
-	reverse_proxy backend:8000
+	reverse_proxy scoreguide-backend:8000
 }
 
 :5050 {
-	reverse_proxy pgadmin:80
+	reverse_proxy scoreguide-pgadmin:80
 }

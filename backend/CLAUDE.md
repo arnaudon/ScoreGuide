@@ -15,7 +15,7 @@ Three module-level pydantic-ai agents; model from DB `Setting` (`model_main`, `m
   - Plans limit efforts (`plans.PLAN_EFFORTS`; outside the plan → 403 `EFFORT_NOT_IN_PLAN`). Cost estimates per effort come from `plans.completion_estimates`.
   - `main._completing` (in memory; one uvicorn worker) → a second run on the same score answers 409; `GET /scores/{id}/completion` reports progress.
   - An output validator fixes `<br>`, escaped `\n` and one-line sectioned text (`app.models.description.reflow`). A long description with only headings is asked again twice, then dropped (the stored text stays) so the rest of the paid answer is saved.
-- `_parse_history` drops system-prompt parts from the browser-sent history. Inputs are capped in `main.py` (`PROMPT_MAX_LENGTH`, `HISTORY_MAX_*`, `DEPS_MAX_LENGTH`); score text fields have `app.models.scores.TEXT_LIMITS` and `youtube_url` must be http(s) or empty.
+- `_parse_history` reduces the browser-sent history to text. Inputs are capped in `main.py` (`PROMPT_MAX_LENGTH`, `HISTORY_MAX_*`, `DEPS_MAX_LENGTH`); score text fields have `app.models.scores.TEXT_LIMITS` and `youtube_url` must be http(s) or empty.
 - Demo long texts live in `app/demo_texts.py`, with sources.
 
 ## AI providers (`app/llm.py`)
@@ -40,6 +40,9 @@ Infomaniak only: `infomaniak:<model>` (OpenAI-compatible, `https://api.infomania
 ## Auth (`app/users.py`)
 
 - **Sessions**: JWT (pyjwt) + argon2. `get_current_user` reads the `access_token` cookie; `get_pdf_user` reads `Authorization: Bearer` (the `/api/pdf` proxy). No tokens in URLs.
+- **Guessing**: `/token` is limited per address and, in `app/login_guard.py`, per account name.
+- **Two-step login** (`app/totp.py`): admins turn it on from the account page; `/token` then needs `otp`. Lost authenticator: set `totp_enabled=false` in the `user` table.
+- **Chat history** comes from the browser: `agent._parse_history` keeps only its text.
 - **Signing key**: `JWT_SECRET_KEY` is required in production (`config.APP_ENV`); dev gets a random key.
 - **Token fingerprints**: tokens carry `pwd_fp`, so a password change or reset signs out other sessions, and reset tokens need no DB table. Tokens with a `purpose` are never sessions.
 - **Uniqueness**: usernames and emails are unique case-insensitively; a sign-up race answers 409.

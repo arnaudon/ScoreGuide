@@ -52,6 +52,10 @@ Push to `main` → `.github/workflows/deploy.yaml` SSHes into the VPS, writes `.
 
 - The VPS (8 GB) is shared with GardenAI: keep image builds cheap. `.dockerignore` is an allowlist; dependency layers before source COPYs.
 - Every prod service has a `mem_limit` and `logging: *logging`; give new services both. Third-party images without a useful major tag are pinned by digest.
+- The app connects as `scoreguide_app` (rows only, `infrastructure/app-role.sql`, applied by the deploy before `up`); migrations run as the superuser. Its password is the `APP_DB_PASSWORD` secret, else generated into `.db_app_password` on the server. A new backend env secret the app doesn't need is blanked in `docker-compose.prod.yaml`.
+- Backups use `BACKUP_S3_BUCKET`/`BACKUP_S3_ACCESS_KEY`/`BACKUP_S3_SECRET_KEY` when set, else the app's bucket.
+- Caddy reaches ScoreGuide by `scoreguide-*` aliases and caps request bodies for both sites; a new upload route needs a larger cap there (and in `frontend/src/lib/server/bodyLimit.ts` for ScoreGuide).
+- New package releases wait 7 days (`exclude-newer`, `min-release-age`, Dependabot `cooldown`).
 - Secrets reach the remote script via the action's `env:`/`envs:` and are written with `printf '%s'`, never `${{ secrets.X }}` inside the script. Required prod secrets use `${VAR:?}`.
 - Merging: PRs must be up to date with main; one deploy at a time; no heavy builds/tests on the VPS while a deploy runs (it times out and leaves prod unmigrated).
 - Sentry is opt-in (`SENTRY_DSN`, `PUBLIC_SENTRY_DSN`), EU region, no local variables or request bodies; `release` = deployed commit.
