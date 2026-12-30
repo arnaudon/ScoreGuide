@@ -227,6 +227,26 @@ describe('ask_agent action', () => {
 		});
 	});
 
+	it('returns the conversation for the next question, kept when a run fails', async () => {
+		const ask = (answer: object) =>
+			actions.ask_agent(
+				event({
+					request: fakeRequest({ question: 'q', message_history: '["before"]' }),
+					cookies: makeCookies({ access_token: 'tok' }),
+					fetch: makeFetch()
+						.mockResolvedValueOnce(jsonResponse([]))
+						.mockResolvedValueOnce(jsonResponse(answer))
+				})
+			);
+		const response = { score_ids: [], response: 'r' };
+		expect(await ask({ response, message_history: ['before', 'after'] })).toMatchObject({
+			agent_results: { message_history: ['before', 'after'] }
+		});
+		expect(await ask({ response, message_history: [] })).toMatchObject({
+			agent_results: { message_history: ['before'] }
+		});
+	});
+
 	it('fails 500 and logs when /scores fetch throws', async () => {
 		const fetch = makeFetch().mockRejectedValueOnce(new Error('boom'));
 		const result = await actions.ask_agent(

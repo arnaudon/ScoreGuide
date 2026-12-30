@@ -35,6 +35,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement
 from sqlalchemy.engine import Engine
+from sqlalchemy.orm import defer
 from sqlmodel import Session, col, delete, func, literal, or_, select, text
 
 from app.db import get_session
@@ -639,6 +640,51 @@ def _instrument_filter(stmt, instrument: str, solo: bool):
     return stmt.where(func.lower(IMSLP.instrumentation).contains(name))
 
 
+def find_works(
+    session: Session,
+    tokens: list[str],
+    instrument: str = "",
+    solo: bool = False,
+    period: Period | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[int, list[IMSLP], bool]:
+    """Works whose ``search_text`` holds every token: total, one page of rows, and
+    whether they are only near matches (the typo-tolerant fallback, Postgres only)."""
+    stmt = select(IMSLP)
+    for token in tokens:
+        stmt = stmt.where(col(IMSLP.search_text).contains(token))
+    stmt = _instrument_filter(stmt, instrument, solo)
+    if period:
+        stmt = stmt.where(IMSLP.period == period)
+    # The page's raw details and file list are long and not part of a result.
+    light = (defer(IMSLP.score_metadata), defer(IMSLP.pdf_urls))  # type: ignore[arg-type]
+    ordered = stmt.order_by(func.length(IMSLP.title), IMSLP.title, IMSLP.id).options(*light)
+
+    total = session.exec(select(func.count()).select_from(stmt.subquery())).one()
+    rows = list(session.exec(ordered.offset(offset).limit(limit)))
+    if not total and session.bind and session.bind.dialect.name == "postgresql":  # pragma: no cover
+        # Typo-tolerant: every word must be close to a word of the entry
+        # (pg_trgm's indexed <% operator), best matches first.
+        fuzzy = select(IMSLP)
+        for token in tokens:
+            fuzzy = fuzzy.where(literal(token).op("<%")(IMSLP.search_text))
+        fuzzy = _instrument_filter(fuzzy, instrument, solo)
+        if period:
+            fuzzy = fuzzy.where(IMSLP.period == period)
+        closeness: ColumnElement[float] = func.word_similarity(tokens[0], IMSLP.search_text)
+        for token in tokens[1:]:
+            closeness = closeness + func.word_similarity(token, IMSLP.search_text)
+        total = session.exec(select(func.count()).select_from(fuzzy.subquery())).one()
+        rows = list(
+            session.exec(
+                fuzzy.order_by(closeness.desc()).options(*light).offset(offset).limit(limit)
+            )
+        )
+        return total, rows, True
+    return total, rows, False
+
+
 @router.get("/search")
 @limiter.limit("120/minute")
 def search(
@@ -663,30 +709,7 @@ def search(
     tokens = normalize(q).split()[:8]
     if not tokens:
         return ImslpSearch(total=0, results=[])
-    stmt = select(IMSLP)
-    for token in tokens:
-        stmt = stmt.where(col(IMSLP.search_text).contains(token))
-    stmt = _instrument_filter(stmt, instrument, solo)
-    if period:
-        stmt = stmt.where(IMSLP.period == period)
-    ordered = stmt.order_by(func.length(IMSLP.title), IMSLP.title, IMSLP.id)
-
-    total = session.exec(select(func.count()).select_from(stmt.subquery())).one()
-    rows = list(session.exec(ordered.offset(offset).limit(limit)))
-    if not total and session.bind and session.bind.dialect.name == "postgresql":  # pragma: no cover
-        # Typo-tolerant: every word must be close to a word of the entry
-        # (pg_trgm's indexed <% operator), best matches first.
-        fuzzy = select(IMSLP)
-        for token in tokens:
-            fuzzy = fuzzy.where(literal(token).op("<%")(IMSLP.search_text))
-        fuzzy = _instrument_filter(fuzzy, instrument, solo)
-        if period:
-            fuzzy = fuzzy.where(IMSLP.period == period)
-        closeness: ColumnElement[float] = func.word_similarity(tokens[0], IMSLP.search_text)
-        for token in tokens[1:]:
-            closeness = closeness + func.word_similarity(token, IMSLP.search_text)
-        total = session.exec(select(func.count()).select_from(fuzzy.subquery())).one()
-        rows = list(session.exec(fuzzy.order_by(closeness.desc()).offset(offset).limit(limit)))
+    total, rows, _ = find_works(session, tokens, instrument, solo, period, limit, offset)
 
     ids = [r.id for r in rows]
     owned = set(
