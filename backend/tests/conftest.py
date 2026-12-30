@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app import db, sections, uploads
+from app import db, login_guard, sections, uploads
 from app.main import app, get_pdf_user
 from app.models.scores import Score, Scores
 from app.models.user import User
@@ -57,6 +57,12 @@ def no_toc_generation(monkeypatch):
     # database goes away.
     sections.wait_idle(10)
     sections._jobs.clear()
+
+
+@pytest.fixture(autouse=True)
+def no_login_failures():
+    """Failed sign-ins are counted in memory, across tests otherwise."""
+    login_guard.reset()
 
 
 @pytest.fixture(name="db_file")

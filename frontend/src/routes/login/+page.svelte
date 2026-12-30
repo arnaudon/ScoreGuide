@@ -93,6 +93,21 @@
 				/>
 			</div>
 
+			{#if !isRegister && form?.needsOtp}
+				<div class="space-y-2">
+					<label for="otp" class="text-sm leading-none font-medium">{m.otp_code()}</label>
+					<Input
+						id="otp"
+						name="otp"
+						type="text"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						maxlength={16}
+						required
+					/>
+				</div>
+			{/if}
+
 			{#if isRegister}
 				<div class="space-y-2">
 					<label for="instrument" class="text-sm leading-none font-medium">

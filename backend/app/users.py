@@ -16,7 +16,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
 
-from app import config, stats
+from app import config, login_guard, stats, totp
 from app.db import get_session
 from app.email_utils import send_email_safely
 from app.models.scores import Score
@@ -28,6 +28,9 @@ from app.rate_limit import limiter
 PASSWORD_RESET_PURPOSE = "password_reset"
 EMAIL_VERIFY_PURPOSE = "verify_email"
 DEMO_ROLE = "demo"
+# Error codes the frontend translates.
+OTP_REQUIRED = "OTP_REQUIRED"
+OTP_INVALID = "OTP_INVALID"
 # The demo account may browse, never change anything.
 READ_ONLY_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -108,6 +111,7 @@ class UserResponse(BaseModel):
     plan: str = "free"
     last_login: datetime | None = None
     email_verified: bool = True
+    totp_enabled: bool = False
     # Plan limits and this month's use; only filled by ``GET /user``.
     usage: UsageSummary | None = None
 
@@ -288,19 +292,37 @@ def login_for_access_token(
     request: Request,
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     remember: Annotated[bool, Form()] = False,
+    otp: Annotated[str | None, Form(max_length=16)] = None,
     session: Session = Depends(get_session),
 ) -> Token:
     """Login for access token.
 
-    With ``remember=true`` the token lives 30 days instead of 1 day.
+    With ``remember=true`` the token lives 30 days instead of 1 day. An account
+    with two-step login also needs ``otp``, the authenticator's current code.
     """
+    if login_guard.is_blocked(form_data.username):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed sign-ins for this account. Try again in 15 minutes.",
+        )
     user = authenticate_user(form_data.username, form_data.password, session)
     if not user:
+        login_guard.record_failure(form_data.username)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    if user.totp_enabled and user.totp_secret:
+        if not otp:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=OTP_REQUIRED)
+        counter = totp.verify(user.totp_secret, otp, user.totp_last_counter)
+        if counter is None:
+            login_guard.record_failure(form_data.username)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=OTP_INVALID)
+        user.totp_last_counter = counter
+    login_guard.clear(form_data.username)
 
     user.last_login = datetime.now(UTC)
     session.add(user)
@@ -628,6 +650,100 @@ def update_password(
             current_user, timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         ),
     }
+
+
+class TotpSetupRequest(BaseModel):
+    """Start two-step login: the password again, not just a live session."""
+
+    password: str = Field(max_length=PASSWORD_MAX_LENGTH)
+
+
+class TotpSetup(BaseModel):
+    secret: str
+    uri: str
+
+
+class TotpCodeRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=16)
+
+
+def _check_totp(user: User, code: str) -> int:
+    """The time step of a valid code for this account's secret; 400 otherwise."""
+    if login_guard.is_blocked(user.username):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many wrong codes. Try again in 15 minutes.",
+        )
+    counter = (
+        totp.verify(user.totp_secret, code, user.totp_last_counter) if user.totp_secret else None
+    )
+    if counter is None:
+        login_guard.record_failure(user.username)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=OTP_INVALID)
+    return counter
+
+
+@router.post("/user/totp/setup")
+@limiter.limit("5/minute")
+def setup_totp(
+    request: Request,
+    req: TotpSetupRequest,
+    current_user: Annotated[User, Depends(get_admin_user)],
+    session: Session = Depends(get_session),
+) -> TotpSetup:
+    """A new authenticator secret for an admin. Off until a code confirms it."""
+    if current_user.totp_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Two-step login is already on"
+        )
+    if not verify_password(req.password, current_user.password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Incorrect current password"
+        )
+    current_user.totp_secret = totp.new_secret()
+    current_user.totp_last_counter = None
+    session.add(current_user)
+    session.commit()
+    session.refresh(current_user)
+    assert current_user.totp_secret
+    return TotpSetup(
+        secret=current_user.totp_secret,
+        uri=totp.uri(current_user.totp_secret, current_user.username),
+    )
+
+
+@router.post("/user/totp/enable")
+@limiter.limit("10/minute")
+def enable_totp(
+    request: Request,
+    req: TotpCodeRequest,
+    current_user: Annotated[User, Depends(get_admin_user)],
+    session: Session = Depends(get_session),
+):
+    """Turn two-step login on with a first code from the authenticator."""
+    current_user.totp_last_counter = _check_totp(current_user, req.code)
+    current_user.totp_enabled = True
+    session.add(current_user)
+    session.commit()
+    return {"totp_enabled": True}
+
+
+@router.post("/user/totp/disable")
+@limiter.limit("10/minute")
+def disable_totp(
+    request: Request,
+    req: TotpCodeRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Session = Depends(get_session),
+):
+    """Turn two-step login off; it takes a current code."""
+    _check_totp(current_user, req.code)
+    current_user.totp_enabled = False
+    current_user.totp_secret = None
+    current_user.totp_last_counter = None
+    session.add(current_user)
+    session.commit()
+    return {"totp_enabled": False}
 
 
 @router.post("/forgot-password")

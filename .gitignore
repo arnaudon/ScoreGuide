@@ -23,3 +23,6 @@ coverage.xml
 /data/
 /*.sql
 /*.dump
+
+# Generated on the server by the deploy.
+/.db_app_password

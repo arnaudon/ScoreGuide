@@ -565,5 +565,17 @@
 	"admin_stats_new_accounts": "Nouveaux comptes",
 	"admin_stats_scores": "Partitions ajoutées",
 	"admin_stats_demo": "Visites de la démo",
-	"chart_point": "{day} : {value}"
+	"chart_point": "{day} : {value}",
+	"otp_code": "Code d’authentification",
+	"login_otp_required": "Saisissez le code à 6 chiffres de votre application d’authentification, avec votre mot de passe.",
+	"err_otp_invalid": "Code incorrect ou déjà utilisé.",
+	"err_two_step": "La double authentification n’a pas pu être modifiée.",
+	"two_step_title": "Double authentification",
+	"two_step_on": "Activée : la connexion demande un code de votre application d’authentification.",
+	"two_step_off": "Désactivée. Demandez un code d’une application d’authentification à chaque connexion.",
+	"two_step_start": "Configurer",
+	"two_step_secret": "Ajoutez cette clé à votre application d’authentification, puis saisissez le code affiché.",
+	"two_step_open": "Ouvrir dans l’application d’authentification",
+	"two_step_turn_on": "Activer",
+	"two_step_turn_off": "Désactiver"
 }

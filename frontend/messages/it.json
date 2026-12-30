@@ -565,5 +565,17 @@
 	"admin_stats_new_accounts": "Nuovi account",
 	"admin_stats_scores": "Spartiti aggiunti",
 	"admin_stats_demo": "Visite della demo",
-	"chart_point": "{day}: {value}"
+	"chart_point": "{day}: {value}",
+	"otp_code": "Codice di autenticazione",
+	"login_otp_required": "Inserisci il codice a 6 cifre della tua app di autenticazione, insieme alla password.",
+	"err_otp_invalid": "Codice errato o già usato.",
+	"err_two_step": "Impossibile modificare l’accesso in due passaggi.",
+	"two_step_title": "Accesso in due passaggi",
+	"two_step_on": "Attivo: per accedere serve un codice della tua app di autenticazione.",
+	"two_step_off": "Non attivo. Richiedi un codice di un’app di autenticazione a ogni accesso.",
+	"two_step_start": "Configura",
+	"two_step_secret": "Aggiungi questa chiave alla tua app di autenticazione, poi inserisci il codice mostrato.",
+	"two_step_open": "Apri nell’app di autenticazione",
+	"two_step_turn_on": "Attiva",
+	"two_step_turn_off": "Disattiva"
 }

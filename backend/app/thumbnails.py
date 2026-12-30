@@ -23,6 +23,7 @@ from app.file_helper import file_helper
 from app.models.scores import Score
 from app.models.user import User
 from app.pdfium_lock import PDFIUM_LOCK
+from app.toc import MAX_PAGE_PT, MAX_RENDER_PX
 from app.users import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,11 @@ def _first_page(data: bytes) -> Image.Image | None:
             width, height = page.get_size()
             if width <= 0 or height <= 0:
                 return None
-            bitmap = page.render(scale=THUMB_WIDTH / width, grayscale=True)
+            # Bound both sides, as the table-of-contents code does.
+            if width > MAX_PAGE_PT or height > MAX_PAGE_PT:
+                return None
+            scale = min(THUMB_WIDTH / width, MAX_RENDER_PX / max(width, height))
+            bitmap = page.render(scale=scale, grayscale=True)
             try:
                 return bitmap.to_pil().convert("L")  # a copy: outlives the bitmap
             finally:

@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts && npx svelte-kit sync
 
       - name: Production build
         # Also generates src/lib/paraglide/* via the paraglide vite plugin.

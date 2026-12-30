@@ -46,6 +46,10 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           SMTP_FROM: ${{ secrets.SMTP_FROM }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY: ${{ secrets.BACKUP_S3_ACCESS_KEY }}
+          BACKUP_S3_SECRET_KEY: ${{ secrets.BACKUP_S3_SECRET_KEY }}
+          APP_DB_PASSWORD: ${{ secrets.APP_DB_PASSWORD }}
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
@@ -55,13 +59,22 @@ jobs:
           # on the VPS, the `SHA256:…` field.
           fingerprint: ${{ secrets.SSH_HOST_FINGERPRINT }}
           command_timeout: 30m
-          envs: JWT_SECRET_KEY,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,S3_ENDPOINT,S3_ACCESS_KEY,S3_SECRET_KEY,S3_BUCKET,SENTRY_DSN,PUBLIC_SENTRY_DSN,MCP_READONLY_PASSWORD,PGADMIN_DEFAULT_PASSWORD,SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_PASSWORD,SMTP_FROM,BACKUP_PASSPHRASE
+          envs: JWT_SECRET_KEY,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,S3_ENDPOINT,S3_ACCESS_KEY,S3_SECRET_KEY,S3_BUCKET,SENTRY_DSN,PUBLIC_SENTRY_DSN,MCP_READONLY_PASSWORD,PGADMIN_DEFAULT_PASSWORD,SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_PASSWORD,SMTP_FROM,BACKUP_PASSPHRASE,BACKUP_S3_BUCKET,BACKUP_S3_ACCESS_KEY,BACKUP_S3_SECRET_KEY,APP_DB_PASSWORD
           script: |
             # No -x: this script handles secrets, don't trace them into logs.
             set -euo pipefail
             docker network inspect web >/dev/null 2>&1 || docker network create web
             cd /home/debian/ScoreGuide
             git pull origin main
+            # Password of the app's limited database role. Without the secret, one
+            # is generated once and kept on the server (the file is gitignored).
+            if [ -z "${APP_DB_PASSWORD-}" ]; then
+              if [ ! -s .db_app_password ]; then
+                (umask 077 && openssl rand -hex 32 > .db_app_password)
+              fi
+              APP_DB_PASSWORD=$(cat .db_app_password)
+            fi
+            export APP_DB_PASSWORD
             # Start fresh: one `NAME=value` per line, values written verbatim.
             {
               printf 'JWT_SECRET_KEY=%s\n' "${JWT_SECRET_KEY-}"
@@ -93,8 +106,26 @@ jobs:
               # of the passphrase outside GitHub: without it the backups can't be restored.
               printf 'BACKUP_PASSPHRASE=%s\n' "${BACKUP_PASSPHRASE-}"
               echo "BACKUP_KEEP_DAYS=30"
+              printf 'BACKUP_S3_BUCKET=%s\n' "${BACKUP_S3_BUCKET:-${S3_BUCKET-}}"
+              printf 'BACKUP_S3_ACCESS_KEY=%s\n' "${BACKUP_S3_ACCESS_KEY:-${S3_ACCESS_KEY-}}"
+              printf 'BACKUP_S3_SECRET_KEY=%s\n' "${BACKUP_S3_SECRET_KEY:-${S3_SECRET_KEY-}}"
+              printf 'APP_DB_PASSWORD=%s\n' "$APP_DB_PASSWORD"
             } > .env
-            docker-compose -f docker-compose.yaml -f docker-compose.prod.yaml up --build -d
+            # Ask for newer base images, so security patches to Caddy, PostgreSQL,
+            # Node and Python arrive. A registry hiccup must not block a deploy.
+            docker-compose -f docker-compose.yaml -f docker-compose.prod.yaml \
+              pull --ignore-pull-failures db caddy db-backup
+            docker-compose -f docker-compose.yaml -f docker-compose.prod.yaml build --pull
+            # The app's database role must exist before the backend connects as it.
+            docker-compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d db
+            for _ in $(seq 30); do
+              docker exec postgres_db pg_isready >/dev/null 2>&1 && break
+              sleep 2
+            done
+            docker exec -i -e APP_DB_PASSWORD postgres_db \
+              sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v app_password="${APP_DB_PASSWORD:?}"' \
+              < infrastructure/app-role.sql
+            docker-compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d
             # Apply Caddyfile changes; `up` leaves an unchanged caddy container alone.
             docker-compose -f docker-compose.yaml -f docker-compose.prod.yaml \
               exec -T caddy caddy reload --config /etc/caddy/Caddyfile
@@ -104,13 +135,11 @@ jobs:
             docker logs --tail 40 frontend || true
             echo "--- backend logs (tail 40) ---"
             docker logs --tail 40 backend || true
-            # Wait until Postgres is accepting connections before running psql/alembic.
-            for _ in $(seq 30); do
-              docker exec postgres_db pg_isready >/dev/null 2>&1 && break
-              sleep 2
-            done
-            # run alembic migration
-            docker exec --workdir /app/backend backend alembic upgrade head
+            # run alembic migration, as the superuser and directly on Postgres
+            # (the app's role can't change the schema). The URL goes in through the
+            # environment, not the command line.
+            DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}" \
+              docker exec -e DATABASE_URL --workdir /app/backend backend alembic upgrade head
             # After migrating, so the imslp table it grants exists. Ensure the
             # mcp_readonly role exists on the existing data volume
             # and rotate its password to the current secret. Idempotent —

@@ -15,7 +15,15 @@ from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.common_tools.duckduckgo import DDGS, DuckDuckGoResult, DuckDuckGoSearchTool
 from pydantic_ai.exceptions import ModelHTTPError, OutputTokenLimitExceeded, UsageLimitExceeded
 from pydantic_ai.mcp import MCPToolset
-from pydantic_ai.messages import ModelMessage, ModelRequest, SystemPromptPart, ToolReturnPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.tools import ToolDefinition
@@ -197,12 +205,40 @@ def _parse_history(message_history):
     except Exception:  # pragma: no cover
         logger.exception("failed to parse agent message history")
         return None
-    # The history comes back from the browser: never trust system prompts in it
-    # (the instructions are added by the agent on every run anyway).
+    return _text_only(history)
+
+
+def _text_only(history: list[ModelMessage]) -> list[ModelMessage]:
+    """The history reduced to what was said.
+
+    It comes back from the browser, so only text is taken from it. An answer
+    given through the output tool is kept as its text.
+    """
+    clean: list[ModelMessage] = []
     for message in history:
         if isinstance(message, ModelRequest):
-            message.parts = [p for p in message.parts if not isinstance(p, SystemPromptPart)]
-    return history
+            said: list[str] = []
+            for part in message.parts:
+                if not isinstance(part, UserPromptPart):
+                    continue
+                if isinstance(part.content, str):
+                    said.append(part.content)
+                else:
+                    said.extend(c for c in part.content if isinstance(c, str))
+            if said:
+                clean.append(ModelRequest(parts=[UserPromptPart(text) for text in said]))
+        else:
+            answers: list[TextPart] = []
+            for response_part in message.parts:
+                if isinstance(response_part, TextPart):
+                    answers.append(TextPart(response_part.content))
+                elif isinstance(response_part, ToolCallPart) and response_part.tool_name.startswith(
+                    "final_result"
+                ):
+                    answers.append(TextPart(response_part.args_as_json_str()))
+            if answers:
+                clean.append(ModelResponse(parts=answers))
+    return clean
 
 
 def _model(model: Model | str | None) -> Model | str:

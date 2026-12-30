@@ -26,6 +26,11 @@ class User(SQLModel, table=True):
     # Let the AI read web pages for longer, sourced score descriptions (costs more).
     detailed_descriptions: bool = Field(default=False)
     password: str | None = None
+    # Two-step login (app.totp). The secret is set at setup and only counts once
+    # a first code confirmed it; the last used time step stops a code's replay.
+    totp_secret: str | None = Field(default=None)
+    totp_enabled: bool = Field(default=False)
+    totp_last_counter: int | None = Field(default=None)
     role: str = Field(default="user")
     # Billing plan ("free" or "pro") and optional per-user overrides of its
     # included AI tokens (weighted, once) and storage limit (MB).

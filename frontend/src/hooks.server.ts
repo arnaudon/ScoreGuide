@@ -5,6 +5,7 @@ import {
 	type HandleServerError
 } from '@sveltejs/kit/hooks';
 import { BACKEND_URL } from '#lib/server/api.js';
+import { handleBodyLimit } from '#lib/server/bodyLimit.js';
 import {
 	SENTRY_DSN,
 	SENTRY_ENVIRONMENT,
@@ -48,7 +49,7 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 		});
 	});
 
-export const handle: Handle = sequence(Sentry.sentryHandle(), handleParaglide);
+export const handle: Handle = sequence(Sentry.sentryHandle(), handleBodyLimit, handleParaglide);
 
 /**
  * Tell the backend who the visitor is. Every backend call comes from this
