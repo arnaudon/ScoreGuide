@@ -111,6 +111,9 @@ jobs:
               printf 'BACKUP_S3_SECRET_KEY=%s\n' "${BACKUP_S3_SECRET_KEY:-${S3_SECRET_KEY-}}"
               printf 'APP_DB_PASSWORD=%s\n' "$APP_DB_PASSWORD"
             } > .env
+            # An unset secret reaches this shell as an empty variable, which compose
+            # prefers over .env. Drop these, so the fallbacks written above apply.
+            unset BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY BACKUP_S3_SECRET_KEY
             # Ask for newer base images, so security patches to Caddy, PostgreSQL,
             # Node and Python arrive. A registry hiccup must not block a deploy.
             docker-compose -f docker-compose.yaml -f docker-compose.prod.yaml \
