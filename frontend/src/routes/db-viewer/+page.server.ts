@@ -181,7 +181,10 @@ export const actions: Actions = {
 				}
 			}
 
-			const returned_message_history = json.response?.message_history || messageHistory;
+			// Empty when the run failed: keep the conversation so far.
+			const returned_message_history = json.message_history?.length
+				? json.message_history
+				: messageHistory;
 
 			return {
 				success: true,
