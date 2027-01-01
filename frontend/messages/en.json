@@ -493,6 +493,8 @@
 	"effort_cost": "≈ {amount}",
 	"effort_too_costly": "not enough AI credit left",
 	"score_added_no_ai": "You can fill in its details from its card (Edit).",
+	"added_ai_running": "The AI is filling in its details; this can take a few minutes.",
+	"added_ai_done": "The AI has filled in its details.",
 	"library_search": "Search title, composer, opus…",
 	"filter_favorites": "Favourites",
 	"filter_clear": "Clear filters",

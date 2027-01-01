@@ -31,6 +31,7 @@ Loaded when working under `frontend/`. Stack-wide rules (i18n, vocabulary, AI op
   - a `snapshot` keeps filters, sort and tab when coming back from the reader;
   - collections show a badge and a "Collections" chip; favourites update optimistically (`/api/scores/[id]/favorite`).
 - **Score details**: `ScoreDetails` renders descriptions via `#lib/description.ts` (`## ` headings, `- ` lists, links shown by site name, never HTML). One `ScoreDetailsDialog` (delete / rerun AI / edit / open, showing "working…" via `/api/scores/[id]/completion`) serves the library, the reader and home.
+- **Filling in a new score**: every way of adding one offers `AiEffortSelect` (on by default). An upload waits for the run; the IMSLP dialog starts it with `completeInBackground` (`#lib/stores/completion.svelte.ts`) once the score is saved, and `CompletionStatus` shows how it goes.
 - **Chat**: `ChatText.svelte` renders bold, italics and links through `inline()` from `#lib/description`.
 - **AI UI**:
   - `ai/AiBadge`;

@@ -39,6 +39,7 @@
 	import { listFeatures, type ListFeatures } from '#lib/tables.js';
 	import type { Score, IMSLPScore, ImslpResult } from '#lib/types.js';
 	import ImslpSearch from '#lib/components/ImslpSearch.svelte';
+	import CompletionStatus from '#lib/components/CompletionStatus.svelte';
 	import ImslpAddDialog from '#lib/components/ImslpAddDialog.svelte';
 	import AgentChat from '#lib/components/AgentChat.svelte';
 	import EditScoreDialog from '#lib/components/EditScoreDialog.svelte';
@@ -1000,6 +1001,7 @@
 								{m.score_added_no_ai()}
 							</p>
 						{/if}
+						<CompletionStatus scoreId={form?.scoreId} />
 						{#if form?.completionFailed}
 							<p role="status" class="text-muted-foreground mt-1 text-sm">
 								{m.score_completion_failed()}
@@ -1021,6 +1023,6 @@
 	onDeleted={() => (selectedScoreId = null)}
 />
 
-<ImslpAddDialog bind:work={agentSelectedScore} bind:open={imslpSheetOpen} />
+<ImslpAddDialog bind:work={agentSelectedScore} bind:open={imslpSheetOpen} user={data.user} />
 
 <EditScoreDialog bind:open={editOpen} score={selectedScore} />

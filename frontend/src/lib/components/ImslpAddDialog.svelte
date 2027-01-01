@@ -5,7 +5,10 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import ScoreDetails from '#lib/components/ScoreDetails.svelte';
-	import type { IMSLPScore, ImslpFile, ImslpResult } from '#lib/types.js';
+	import AiEffortSelect from '#lib/components/AiEffortSelect.svelte';
+	import { completeInBackground } from '#lib/stores/completion.svelte.js';
+	import { EFFORTS, type Effort } from '#lib/usage.js';
+	import type { IMSLPScore, ImslpFile, ImslpResult, User } from '#lib/types.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { httpUrl } from '#lib/url.js';
 
@@ -13,17 +16,20 @@
 	 * Details of an IMSLP work, links to each of its files on IMSLP, and the
 	 * form that adds it to the library with the PDF the user downloaded there
 	 * (ScoreGuide itself never downloads from IMSLP). Posts to the `add_imslp` action
-	 * of the score list page (`action`), from wherever it is shown.
+	 * of the score list page (`action`), from wherever it is shown. The AI then
+	 * fills in the rest in the background, unless the user picked "No AI".
 	 */
 	let {
 		work = $bindable(),
 		open = $bindable(false),
 		action = '?/add_imslp',
+		user = undefined,
 		onAdded
 	}: {
 		work: IMSLPScore | ImslpResult | null;
 		open?: boolean;
 		action?: string;
+		user?: Pick<User, 'usage' | 'role' | 'detailed_descriptions'> | null;
 		onAdded?: (scoreId: number | null) => void;
 	} = $props();
 
@@ -151,7 +157,8 @@
 					method="POST"
 					{action}
 					enctype="multipart/form-data"
-					use:enhance={() => {
+					use:enhance={({ formData }) => {
+						const effort = EFFORTS.find((e) => e === formData.get('effort')) as Effort | undefined;
 						uploading = true;
 						error = null;
 						return async ({ update, result }) => {
@@ -169,6 +176,7 @@
 							if (action.startsWith('?')) await update();
 							else await invalidateAll();
 							onAdded?.(typeof scoreId === 'number' ? scoreId : null);
+							if (typeof scoreId === 'number' && effort) void completeInBackground(scoreId, effort);
 						};
 					}}
 					class="flex flex-col gap-4"
@@ -207,6 +215,7 @@
 							</label>
 						</div>
 					</div>
+					<AiEffortSelect id="imslp-effort" {user} allowNone />
 					<Button type="submit" disabled={uploading} class="w-full">
 						{uploading ? m.adding() : m.add_score()}
 					</Button>

@@ -260,7 +260,10 @@ export const actions: Actions = {
 
 			const saved = (await scoreRes.json().catch(() => null)) as { id?: unknown } | null;
 			const scoreId = typeof saved?.id === 'number' ? saved.id : null;
-			return { success: true, scoreAdded: true, scoreId };
+			// The page starts the AI run itself (`completeInBackground`), so the
+			// user doesn't wait minutes for the score to be added.
+			const aiSkipped = formEffort(data) === 'none';
+			return { success: true, scoreAdded: true, scoreId, aiSkipped };
 		} catch (error) {
 			console.error('Add IMSLP error:', error);
 			return fail(500, { error: m.err_backend_unreachable() });
