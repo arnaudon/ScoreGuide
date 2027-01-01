@@ -143,9 +143,11 @@
 				<input type="hidden" name="id" value={score.id} />
 			</form>
 
-			<!-- Stays at the bottom of the dialog while a long description scrolls. -->
+			<!-- Stays at the bottom of the dialog while a long description scrolls.
+			     The negative offsets match the dialog's padding: sticky stops at the
+			     padding, so bottom-0 would lift the bar over the details above. -->
 			<div
-				class="border-border bg-background sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-3 border-t px-4 pt-3 pb-4 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6"
+				class="border-border bg-background sticky -bottom-4 -mx-4 -mb-4 flex flex-col gap-3 border-t px-4 pt-3 pb-4 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6"
 			>
 				{#if recompleteError}
 					<p role="alert" class="text-destructive text-sm font-medium">{recompleteError}</p>
@@ -157,7 +159,7 @@
 				{#if !page.data.isDemo}
 					<div class="flex flex-wrap items-start justify-end gap-2">
 						<div
-							class="text-muted-foreground mr-auto flex min-w-0 flex-col gap-1 text-xs sm:max-w-[60%]"
+							class="text-muted-foreground flex w-full min-w-0 flex-col gap-1 text-xs sm:w-auto sm:flex-1"
 						>
 							<AiEffortSelect id="recomplete-effort" form="recomplete-form" {user} />
 							{#if aiLeft}<span>{aiLeft}</span>{/if}
