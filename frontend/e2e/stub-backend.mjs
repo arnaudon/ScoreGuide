@@ -50,6 +50,29 @@ function json(res, status, body) {
 	res.end(payload);
 }
 
+// IMSLP works. The AI run that fills in "Gymnopédies" takes a moment; the one
+// for "Gnossiennes" is refused.
+const WORKS = ['Gymnopédies', 'Gnossiennes'].map((title, i) => ({
+	id: 42 + i,
+	title,
+	composer: 'Satie, Erik',
+	catalogue: '',
+	key: '',
+	year: 1888,
+	period: 'Romantic',
+	genre: 'Pieces',
+	instrumentation: 'piano',
+	permlink: '',
+	in_library: false
+}));
+const AI_MS = 1500;
+
+async function jsonBody(req) {
+	let data = '';
+	for await (const chunk of req) data += chunk;
+	return JSON.parse(data || '{}');
+}
+
 // Score 2: a real PDF with a long table of contents, to check the reader
 // layout keeps the viewer on screen however many sections there are.
 const REAL_PDF = readFileSync(new URL('../../backend/tests/data/real_score.pdf', import.meta.url));
@@ -81,15 +104,40 @@ const server = createServer(async (req, res) => {
 	if (url.pathname === '/scores' && req.method === 'GET') {
 		return json(res, 200, LIBRARY);
 	}
+	if (url.pathname === '/imslp/search' && req.method === 'GET') {
+		return json(res, 200, { total: WORKS.length, results: WORKS });
+	}
+	if (/^\/imslp\/\d+\/files$/.test(url.pathname) && req.method === 'GET') {
+		return json(res, 200, []);
+	}
+	if (url.pathname === '/imslp/scores_by_ids' && req.method === 'GET') {
+		const ids = JSON.parse(url.searchParams.get('score_ids') ?? '[]');
+		return json(
+			res,
+			200,
+			WORKS.filter((w) => ids.includes(w.id))
+		);
+	}
+	if (url.pathname === '/pdf' && req.method === 'POST') {
+		req.resume();
+		return json(res, 200, { file_id: 'added.pdf' });
+	}
+	// Not kept: the other tests count the library's scores.
+	if (url.pathname === '/scores' && req.method === 'POST') {
+		const { imslp_id } = await jsonBody(req);
+		return json(res, 200, { id: 1000 + imslp_id });
+	}
+	if (url.pathname === '/complete_score' && req.method === 'POST') {
+		const { score_id, effort } = await jsonBody(req);
+		if (score_id !== 1042 || effort !== 'quick') return json(res, 403, { detail: 'No credit' });
+		await new Promise((resolve) => setTimeout(resolve, AI_MS));
+		return json(res, 200, { id: score_id });
+	}
 	const favoriteMatch = url.pathname.match(/^\/scores\/(\d+)\/favorite$/);
 	if (favoriteMatch && req.method === 'PUT') {
 		const score = LIBRARY.find((s) => s.id === Number(favoriteMatch[1]));
 		if (!score) return json(res, 404, { detail: 'Score not found' });
-		const body = await new Promise((resolve) => {
-			let data = '';
-			req.on('data', (c) => (data += c));
-			req.on('end', () => resolve(JSON.parse(data || '{}')));
-		});
+		const body = await jsonBody(req);
 		score.favorite = body.favorite === true;
 		return json(res, 200, score);
 	}

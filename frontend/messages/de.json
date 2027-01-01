@@ -493,6 +493,8 @@
 	"effort_cost": "≈ {amount}",
 	"effort_too_costly": "nicht genug KI-Guthaben",
 	"score_added_no_ai": "Sie können die Details über die Karte ergänzen (Bearbeiten).",
+	"added_ai_running": "Die KI ergänzt die Details; das kann einige Minuten dauern.",
+	"added_ai_done": "Die KI hat die Details ergänzt.",
 	"library_search": "Titel, Komponist, Opus suchen…",
 	"filter_favorites": "Favoriten",
 	"filter_clear": "Filter löschen",

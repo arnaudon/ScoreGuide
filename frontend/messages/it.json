@@ -493,6 +493,8 @@
 	"effort_cost": "≈ {amount}",
 	"effort_too_costly": "credito IA insufficiente",
 	"score_added_no_ai": "Puoi completarne i dettagli dalla sua scheda (Modifica).",
+	"added_ai_running": "L'IA sta completando i dettagli; può richiedere alcuni minuti.",
+	"added_ai_done": "L'IA ha completato i dettagli.",
 	"library_search": "Cerca titolo, compositore, opus…",
 	"filter_favorites": "Preferiti",
 	"filter_clear": "Cancella i filtri",
