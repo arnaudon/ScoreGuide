@@ -78,4 +78,22 @@ test.describe('library', () => {
 		await page.getByRole('button', { name: 'Cards', exact: true }).click();
 		await expect(cards(page)).toHaveCount(30);
 	});
+
+	test('keeps the details actions below the YouTube search', async ({ page }) => {
+		await login(page);
+		await page.goto('/db-viewer');
+		await sortByTitle(page);
+		await cards(page).first().getByRole('button', { name: 'View details' }).click();
+
+		const dialog = page.getByRole('dialog');
+		const search = dialog.getByRole('link', { name: /youtube/i });
+		await expect(search).toBeVisible();
+		await dialog.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+		const gap = await dialog.evaluate((el) => {
+			const link = el.querySelector('a[href*="youtube"]')!.getBoundingClientRect();
+			const bar = el.querySelector('.sticky')!.getBoundingClientRect();
+			return bar.top - link.bottom;
+		});
+		expect(gap).toBeGreaterThanOrEqual(8);
+	});
 });
