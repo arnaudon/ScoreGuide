@@ -6,6 +6,7 @@
 	import AgentChat from '#lib/components/AgentChat.svelte';
 	import ChatScores from '#lib/components/ChatScores.svelte';
 	import ImslpSearch from '#lib/components/ImslpSearch.svelte';
+	import CompletionStatus from '#lib/components/CompletionStatus.svelte';
 	import ImslpAddDialog from '#lib/components/ImslpAddDialog.svelte';
 	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import { composerName, matchesQuery, summarizeLibrary } from '#lib/library.js';
@@ -225,6 +226,7 @@
 							</a>
 						{/if}
 					</p>
+					<CompletionStatus scoreId={addedScoreId} />
 				{/if}
 			</section>
 		{/if}
@@ -368,5 +370,6 @@
 	bind:work={imslpWork}
 	bind:open={imslpOpen}
 	action="/db-viewer?/add_imslp"
+	user={data.user}
 	onAdded={(id) => (addedScoreId = id)}
 />
