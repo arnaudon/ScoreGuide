@@ -56,6 +56,8 @@ Push to `main` → `.github/workflows/deploy.yaml` SSHes into the VPS, writes `.
 - Backups use `BACKUP_S3_BUCKET`/`BACKUP_S3_ACCESS_KEY`/`BACKUP_S3_SECRET_KEY` when set, else the app's bucket.
 - Caddy reaches ScoreGuide by `scoreguide-*` aliases and caps request bodies for both sites; a new upload route needs a larger cap there (and in `frontend/src/lib/server/bodyLimit.ts` for ScoreGuide).
 - New package releases wait 7 days (`exclude-newer`, `min-release-age`, Dependabot `cooldown`).
-- Secrets reach the remote script via the action's `env:`/`envs:` and are written with `printf '%s'`, never `${{ secrets.X }}` inside the script. Required prod secrets use `${VAR:?}`.
+- Secrets reach the server over ssh's standard input, in a file only the deploy user can read (add a new one to `env:` and `NAMES` of the first deploy step). Never through the action's `envs:`, a command argument or a compose `command:`: every account on the server can read those in the process list. Written to `.env` with `printf '%s'`, never `${{ secrets.X }}` inside the script.
+- `JWT_SECRET_KEY` isn't a GitHub secret: the deploy generates it into `.jwt_secret_key` on the server. Delete that file and deploy to replace it (everyone signs in again).
+- Required prod secrets use `${VAR:?}`.
 - Merging: PRs must be up to date with main; one deploy at a time; no heavy builds/tests on the VPS while a deploy runs (it times out and leaves prod unmigrated).
 - Sentry is opt-in (`SENTRY_DSN`, `PUBLIC_SENTRY_DSN`), EU region, no local variables or request bodies; `release` = deployed commit.

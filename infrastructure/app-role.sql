@@ -1,8 +1,11 @@
 -- The role the app itself connects with: it reads and writes rows, and nothing
 -- else. The superuser is kept for migrations, backups and pgadmin.
 --
--- Requires the `app_password` psql variable. Idempotent: the deploy runs it
+-- Reads the password from psql's environment (APP_DB_PASSWORD), never from its
+-- command line, which other accounts can see. Idempotent: the deploy runs it
 -- before starting the containers, which also applies a changed password.
+
+\getenv app_password APP_DB_PASSWORD
 
 SELECT 'CREATE ROLE scoreguide_app LOGIN'
 WHERE NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'scoreguide_app')
