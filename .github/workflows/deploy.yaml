@@ -21,14 +21,24 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Deploy to Infomaniak via SSH
-        # Pinned to a commit (tags can be moved); bump together with the comment.
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
-        # Secrets reach the remote script as environment variables (the action
-        # exports them single-quoted), never pasted into the script text: a
-        # value with a quote, `$` or backtick can't break or inject into it.
+      - name: Send the secrets to the server
+        # Through ssh's standard input, into a file only the deploy user can read.
+        # Never through the deploy action's `envs:`: it puts the values on the
+        # remote shell's command line, which every account on the server can read
+        # in the process list for as long as the deploy runs.
         env:
-          JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+          HOST: ${{ secrets.HOST }}
+          USERNAME: ${{ secrets.USERNAME }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST_FINGERPRINT: ${{ secrets.SSH_HOST_FINGERPRINT }}
+          # The secrets to send, each in the variable of the same name below.
+          NAMES: >-
+            POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB S3_ENDPOINT
+            S3_ACCESS_KEY S3_SECRET_KEY S3_BUCKET SENTRY_DSN
+            PUBLIC_SENTRY_DSN MCP_READONLY_PASSWORD PGADMIN_DEFAULT_PASSWORD
+            SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD SMTP_FROM
+            BACKUP_PASSPHRASE BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY
+            BACKUP_S3_SECRET_KEY APP_DB_PASSWORD
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
@@ -50,6 +60,27 @@ jobs:
           BACKUP_S3_ACCESS_KEY: ${{ secrets.BACKUP_S3_ACCESS_KEY }}
           BACKUP_S3_SECRET_KEY: ${{ secrets.BACKUP_S3_SECRET_KEY }}
           APP_DB_PASSWORD: ${{ secrets.APP_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          trap 'rm -f deploy_key' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > deploy_key
+          # Same host key check as the deploy step below.
+          ssh-keyscan -t ecdsa "$HOST" > known_hosts 2>/dev/null
+          if [ "$(ssh-keygen -lf known_hosts -E sha256 | awk '{print $2}')" != "$SSH_HOST_FINGERPRINT" ]; then
+            echo "::error::The server's host key doesn't match SSH_HOST_FINGERPRINT"
+            exit 1
+          fi
+          # %q quotes each value for the shell that reads the file.
+          for name in $NAMES; do printf '%s=%q\n' "$name" "${!name-}"; done |
+            ssh -i deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile=known_hosts \
+              "$USERNAME@$HOST" 'umask 077; rm -f ~/.scoreguide-deploy-secrets; cat > ~/.scoreguide-deploy-secrets'
+
+      - name: Deploy to Infomaniak via SSH
+        # Pinned to a commit (tags can be moved); bump together with the comment.
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
@@ -59,10 +90,18 @@ jobs:
           # on the VPS, the `SHA256:…` field.
           fingerprint: ${{ secrets.SSH_HOST_FINGERPRINT }}
           command_timeout: 30m
-          envs: JWT_SECRET_KEY,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,S3_ENDPOINT,S3_ACCESS_KEY,S3_SECRET_KEY,S3_BUCKET,SENTRY_DSN,PUBLIC_SENTRY_DSN,MCP_READONLY_PASSWORD,PGADMIN_DEFAULT_PASSWORD,SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_PASSWORD,SMTP_FROM,BACKUP_PASSPHRASE,BACKUP_S3_BUCKET,BACKUP_S3_ACCESS_KEY,BACKUP_S3_SECRET_KEY,APP_DB_PASSWORD
           script: |
             # No -x: this script handles secrets, don't trace them into logs.
             set -euo pipefail
+            # The secrets, sent by the step before. Exported (`set -a`): compose
+            # and `docker exec -e NAME` take them from the environment, which
+            # other accounts can't read.
+            secrets_file="$HOME/.scoreguide-deploy-secrets"
+            trap 'rm -f "$secrets_file"' EXIT
+            set -a
+            . "$secrets_file"
+            set +a
+            rm -f "$secrets_file"
             docker network inspect web >/dev/null 2>&1 || docker network create web
             cd /home/debian/ScoreGuide
             git pull origin main
@@ -75,9 +114,19 @@ jobs:
               APP_DB_PASSWORD=$(cat .db_app_password)
             fi
             export APP_DB_PASSWORD
+            # Key that signs the login tokens. Made on the server and kept only there
+            # (gitignored). To replace it, delete the file and deploy again:
+            # everyone then has to sign in again.
+            if [ ! -s .jwt_secret_key ]; then
+              (umask 077 && openssl rand -hex 32 > .jwt_secret_key)
+            fi
+            JWT_SECRET_KEY=$(cat .jwt_secret_key)
+            # Readable by the deploy user alone, before any value goes in.
+            touch .env
+            chmod 600 .env
             # Start fresh: one `NAME=value` per line, values written verbatim.
             {
-              printf 'JWT_SECRET_KEY=%s\n' "${JWT_SECRET_KEY-}"
+              printf 'JWT_SECRET_KEY=%s\n' "$JWT_SECRET_KEY"
               printf 'POSTGRES_USER=%s\n' "${POSTGRES_USER-}"
               printf 'POSTGRES_PASSWORD=%s\n' "${POSTGRES_PASSWORD-}"
               printf 'POSTGRES_DB=%s\n' "${POSTGRES_DB-}"
@@ -126,7 +175,7 @@ jobs:
               sleep 2
             done
             docker exec -i -e APP_DB_PASSWORD postgres_db \
-              sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v app_password="${APP_DB_PASSWORD:?}"' \
+              sh -c ': "${APP_DB_PASSWORD:?}"; exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
               < infrastructure/app-role.sql
             docker-compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d
             # Apply Caddyfile changes; `up` leaves an unchanged caddy container alone.
@@ -146,10 +195,10 @@ jobs:
             # After migrating, so the imslp table it grants exists. Ensure the
             # mcp_readonly role exists on the existing data volume
             # and rotate its password to the current secret. Idempotent —
-            # safe to re-run every deploy. The password rides in via env so
-            # it never appears on a command line.
+            # safe to re-run every deploy. psql reads the password from its
+            # environment (\getenv), so it never appears on a command line.
             docker exec -i -e MCP_READONLY_PASSWORD postgres_db \
-              sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v mcp_password="${MCP_READONLY_PASSWORD:?}"' \
+              sh -c ': "${MCP_READONLY_PASSWORD:?}"; exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
               < infrastructure/mcp-readonly.sql
             # Keep the demo account's library in sync with app/demo.py CATALOG
             # (no-op when it already matches). Never fail the deploy over it.

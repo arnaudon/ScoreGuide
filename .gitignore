@@ -26,3 +26,4 @@ coverage.xml
 
 # Generated on the server by the deploy.
 /.db_app_password
+/.jwt_secret_key

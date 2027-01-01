@@ -21,13 +21,9 @@ services:
 
   mcp-postgres:
     mem_limit: 256m
-    # Same command as docker-compose.yaml, minus the dev password default.
-    command:
-      - "--transport=sse"
-      - "--sse-host=0.0.0.0"
-      - "--sse-port=8001"
-      - "--access-mode=restricted"
-      - "postgresql://mcp_readonly:${MCP_READONLY_PASSWORD:?}@db:5432/${POSTGRES_DB:?}"
+    environment:
+      # As in docker-compose.yaml, minus the dev password default.
+      DATABASE_URI: postgresql://mcp_readonly:${MCP_READONLY_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
 
   pgbouncer:
     mem_limit: 64m
