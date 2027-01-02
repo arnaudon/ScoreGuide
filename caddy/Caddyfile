@@ -1,4 +1,38 @@
+# Visit log of a site, in the caddy_data volume: /data/logs/<name>.log, one JSON
+# line per request (time, IP address, browser, page, answer). For tracing a
+# security problem only; deleted after 90 days, as both privacy pages say.
+(visit_log) {
+	log {
+		output file /data/logs/{args[0]}.log {
+			mode 0600
+			# A new file each night, so the oldest lines do go after 90 days; the
+			# size limits keep a flood of requests from filling the disk.
+			roll_at 00:00
+			roll_size 20MiB
+			roll_keep 200
+			roll_keep_for 90d
+		}
+		format filter {
+			wrap json {
+				time_format iso8601
+			}
+			fields {
+				# Secrets travel in headers (cookies, tokens, the page a visitor
+				# comes from) and in addresses: after the `?` (password-reset and
+				# confirmation links) and in the Ecowitt gateways' path.
+				request>headers delete
+				resp_headers delete
+				request>uri regexp `(/ecowitt/)[^?]*|\?.*` $1
+			}
+		}
+	}
+	log_append browser {http.request.header.User-Agent}
+	# The app's own scripts and styles say nothing about who did what.
+	log_skip /_app/*
+}
+
 scoreguide.ch {
+	import visit_log scoreguide
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -23,6 +57,7 @@ scoreguide.ch {
 }
 
 gardenai.scoreguide.ch {
+	import visit_log gardenai
 	# Request body caps. The routes listed take files; everything else is small.
 	@photos path /api/gardens/*/soil-lab/jar-tests/*/photo /api/gardens/*/plantnet/observations /api/gardens/*/plants/*/photos /api/gardens/*/plants/*/diagnose /api/gardens/*/zones/*/checkins /api/gardens/*/trays/*/checks /api/gardens/*/journal/notes /api/gardens/*/journal/transcribe
 	request_body @photos {

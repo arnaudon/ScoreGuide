@@ -16,6 +16,7 @@
 		<li>{m.privacy_store_account()}</li>
 		<li>{m.privacy_store_library()}</li>
 		<li>{m.privacy_store_tech()}</li>
+		<li>{m.privacy_store_logs()}</li>
 	</ul>
 
 	<h2>{m.privacy_h_where()}</h2>
