@@ -802,3 +802,29 @@ async def test_imslp_agent_list_with_gaps(session, monkeypatch, corrects):
         result = await agent.run_imslp_agent("Czerny etudes", model=FunctionModel(answer))
     assert len(answers) == 2
     assert len(result.response.score_ids) == (12 if corrects else 10)
+
+
+@pytest.mark.asyncio
+async def test_imslp_agent_answers_before_the_step_limit(session, monkeypatch):
+    """A model that never stops searching must answer with what it found; it may
+    also name the instrument option as the results do."""
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    ids = _imslp_works(session, monkeypatch)
+    args = {"composer": "Schubert", "instrumentation": "arpeggione"}
+    searches = 0
+
+    def answer(messages, info: AgentInfo):
+        nonlocal searches
+        if info.function_tools:
+            searches += 1
+            assert "instrument" in info.function_tools[0].parameters_json_schema["properties"]
+            return ModelResponse(parts=[ToolCallPart("search_catalogue", args)])
+        output = {"response": "Here.", "all_results": True}
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, output)])
+
+    with agent.imslp_agent.override(toolsets=[]):
+        result = await agent.run_imslp_agent("Schubert", model=FunctionModel(answer))
+    assert result.response.score_ids == [ids["Arpeggione Sonata, D.821"]]
+    assert searches == agent.config.AI_REQUEST_LIMIT - agent.IMSLP_ANSWER_STEPS
