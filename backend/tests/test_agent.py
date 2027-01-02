@@ -668,3 +668,61 @@ async def test_imslp_agent_attaches_all_results(session, monkeypatch):
         searches = False  # without any search there is nothing to attach
         result = await agent.run_imslp_agent("all Schubert sonatas", model=FunctionModel(answer))
         assert result.response.score_ids == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("insists", [False, True])
+async def test_imslp_agent_lists_instead_of_asking(session, monkeypatch, insists):
+    """An answer that only counts what its search found is sent back once; a
+    later remark that needs no search is not."""
+    from pydantic_ai.messages import ModelMessagesTypeAdapter, ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    ids = _imslp_works(session, monkeypatch)
+    answers = []
+
+    def answer(messages, info: AgentInfo):
+        if len(messages) == 1:
+            args = {"composer": "Schubert", "words": "sonata"}
+            return ModelResponse(parts=[ToolCallPart("search_catalogue", args)])
+        output = {
+            "response": "Would you like a list?",
+            "all_results": bool(answers) and not insists,
+        }
+        answers.append(output)
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, output)])
+
+    with agent.imslp_agent.override(toolsets=[]):
+        first = await agent.run_imslp_agent("all sonatas", model=FunctionModel(answer))
+        schubert = {ids["Piano Sonata, D.960"], ids["Arpeggione Sonata, D.821"]}
+        assert set(first.response.score_ids) == (set() if insists else schubert)
+        assert len(answers) == 2
+
+        insists, answers[:] = True, []
+        history = ModelMessagesTypeAdapter.dump_python(first.message_history, mode="json")
+        await agent.run_imslp_agent("thanks", message_history=history, model=FunctionModel(answer))
+        assert len(answers) == 1
+
+
+@pytest.mark.asyncio
+async def test_imslp_agent_text_matches_the_works(session, monkeypatch):
+    """Details the catalogue doesn't have are sent back once, then left out."""
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    _imslp_works(session, monkeypatch)
+    answers = []
+
+    def answer(messages, info: AgentInfo):
+        if len(messages) == 1:
+            args = {"composer": "Schubert", "words": "sonata"}
+            return ModelResponse(parts=[ToolCallPart("search_catalogue", args)])
+        text = "Voici les 2 sonates. La D.575 date de 1815.\n- Piano Sonata, D.960 (1817)"
+        answers.append(messages[-1].parts[0])
+        output = {"response": text, "all_results": True}
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, output)])
+
+    with agent.imslp_agent.override(toolsets=[]):
+        result = await agent.run_imslp_agent("toutes", model=FunctionModel(answer))
+    assert result.response.response == "Voici les 2 sonates."
+    assert len(answers) == 2 and "D.575" in str(answers[1].content)
