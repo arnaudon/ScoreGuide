@@ -782,6 +782,12 @@ def get_files(
     ]
 
 
+def works_by_ids(session: Session, ids: list[int]) -> list[IMSLP]:
+    """The catalogue entries with these ids, in that order."""
+    rows = {r.id: r for r in session.exec(select(IMSLP).where(col(IMSLP.id).in_(ids)))}
+    return [rows[i] for i in dict.fromkeys(ids) if i in rows]
+
+
 @router.get("/scores_by_ids", dependencies=[Depends(get_current_user)])
 def get_by_ids(score_ids: str, session: Session = Depends(get_session)):
     """Get scores by ids, in the order asked."""
@@ -797,5 +803,4 @@ def get_by_ids(score_ids: str, session: Session = Depends(get_session)):
     ):
         raise HTTPException(status_code=422, detail=detail)
 
-    rows = {r.id: r for r in session.exec(select(IMSLP).where(col(IMSLP.id).in_(ids)))}
-    return [rows[i] for i in dict.fromkeys(ids) if i in rows]
+    return works_by_ids(session, ids)

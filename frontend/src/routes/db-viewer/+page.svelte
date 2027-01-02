@@ -909,6 +909,9 @@
 											<ChatText text={String(msg.answer ?? '')} class="mb-4 text-sm" />
 											{#if isLast}
 												{#if Array.isArray(msg.scores) && msg.scores.length > 0}
+													<p class="text-muted-foreground mb-2 text-sm">
+														{m.imslp_results({ count: msg.scores.length })}
+													</p>
 													<div
 														class="bg-card text-card-foreground shadow-card mb-4 overflow-hidden rounded-md border"
 													>
