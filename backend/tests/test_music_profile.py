@@ -84,14 +84,14 @@ async def test_both_assistants_get_the_profile(monkeypatch):
 
 
 def test_imslp_endpoint_passes_the_user(
-    client: TestClient, test_user: User, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, test_user: User, test_scores: Scores, monkeypatch: pytest.MonkeyPatch
 ):
     seen = {}
 
     async def fake_run_imslp_agent(
-        _prompt, message_history=None, model=None, usage=None, user=None
+        _prompt, message_history=None, model=None, usage=None, user=None, library=None
     ):
-        seen["user"] = user
+        seen["user"], seen["library"] = user, library
         return ImslpFullResponse(
             response=ImslpResponse(response="r", score_ids=[]), message_history=[]
         )
@@ -99,3 +99,4 @@ def test_imslp_endpoint_passes_the_user(
     monkeypatch.setattr(main, "run_imslp_agent", fake_run_imslp_agent)
     assert client.post("/imslp_agent", json={"prompt": "p"}).status_code == 200
     assert seen["user"].id == test_user.id
+    assert {w.title for w in seen["library"]} == {s.title for s in test_scores.scores}

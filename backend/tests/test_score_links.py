@@ -1,8 +1,16 @@
 """Linking the library scores an assistant answer mentions."""
 
+import pytest
+
 from app.models.responses import Response
-from app.models.scores import Score, Scores
-from app.score_links import catalogue_numbers, link_scores, normalize
+from app.models.scores import IMSLP, Score, Scores
+from app.score_links import (
+    LibraryIndex,
+    LibraryWork,
+    catalogue_numbers,
+    link_scores,
+    normalize,
+)
 
 LIBRARY = Scores(
     scores=[
@@ -58,3 +66,35 @@ def test_an_id_written_in_the_text():
     assert _link("Voici le score que tu peux jouer : 17.").score_id == 17
     assert _link("Voici le score : 999.").score_id is None
     assert _link("Ids 17 and 3").score_id is None  # several numbers: don't guess
+
+
+@pytest.mark.parametrize(
+    ("title", "composer", "catalogue", "owned"),
+    [
+        ("Piano Sonata No.16", "Mozart, Wolfgang Amadeus", "K.545", True),
+        ("Nocturnes", "Chopin, Frédéric", "Op.9", False),  # only No. 2 is owned
+        ("Gymnopédie No.1", "Satie, Erik", "", True),
+        ("Gymnopédie No.1", "Nobody, Ann", "", False),
+        ("Stimmungsbilder", "Strauss, Richard", "Op.9", False),  # Johann's Op. 9 is owned
+        ("Täuberln-Walzer", "Strauss Sr., Johann", "Op.1", False),
+        ("Linked", "Anyone", "", True),
+        ("Untitled", "", "", False),
+    ],
+)
+def test_library_index(title, composer, catalogue, owned):
+    library = [
+        LibraryWork("Sonata facile KV 545", "W.A. Mozart"),
+        LibraryWork("Nocturne, Op.9 No.2", "Frédéric Chopin"),
+        LibraryWork("Gymnopedie no. 1", "Satie"),
+        LibraryWork("Walzer, Op.9", "Johann Strauss"),
+        LibraryWork("Linked score", "Someone", imslp_id=5),
+        LibraryWork("No composer", ""),
+    ]
+    entry = IMSLP(
+        id=5 if title == "Linked" else 1,
+        title=title,
+        composer=composer,
+        catalogue=catalogue,
+        permlink="p",
+    )
+    assert LibraryIndex(library).has(entry) is owned

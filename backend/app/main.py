@@ -65,6 +65,7 @@ from app.models.usage import AIUsage
 from app.models.user import User
 from app.pdfium_lock import PDFIUM_LOCK
 from app.rate_limit import limiter
+from app.score_links import LibraryWork
 from app.users import (
     get_admin_user,
     get_current_user,
@@ -666,6 +667,12 @@ async def run_imslp_agent_api(
 ):
     """Run the imslp agent."""
     name, model = await _agent_model(session, "model_imslp")
+    owned = await session.exec(
+        select(Score.title, Score.composer, Score.imslp_id, Score.collection).where(
+            Score.user_id == current_user.id
+        )
+    )
+    library = [LibraryWork(*row) for row in owned]
 
     async with plans.metered(current_user, session, "imslp_agent", name) as usage:
         try:
@@ -675,6 +682,7 @@ async def run_imslp_agent_api(
                 model=model,
                 usage=usage,
                 user=current_user,
+                library=library,
             )
         except Exception as e:
             logger.exception("imslp agent failed")

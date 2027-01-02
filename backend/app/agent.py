@@ -6,7 +6,7 @@ import os
 import random
 import re
 from dataclasses import dataclass, field
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 
 import httpx
 from dotenv import load_dotenv
@@ -14,7 +14,7 @@ from pydantic import BaseModel, BeforeValidator, Field, TypeAdapter, WithJsonSch
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.common_tools.duckduckgo import DDGS, DuckDuckGoResult, DuckDuckGoSearchTool
 from pydantic_ai.exceptions import ModelHTTPError, OutputTokenLimitExceeded, UsageLimitExceeded
-from pydantic_ai.mcp import MCPToolset
+from pydantic_ai.mcp import CallToolFunc, MCPToolset, ToolResult
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -43,7 +43,7 @@ from app.models.metadata import (
 from app.models.responses import FullResponse, ImslpFullResponse, ImslpResponse, Response
 from app.models.scores import Difficulty, Period, Score, Scores
 from app.models.user import User
-from app.score_links import link_scores
+from app.score_links import LibraryIndex, LibraryWork, link_scores
 
 if os.getenv("USE_LOGFIRE"):
     import logfire
@@ -57,7 +57,26 @@ logger = logging.getLogger(__name__)
 
 # pydantic-ai 2.x replaced MCPServerSSE with the FastMCP-backed MCPToolset, which
 # infers the transport from the URL — MCP_URL ends in /sse, so SSE is used.
-postgres_server = MCPToolset(config.MCP_URL)
+
+# Longest ``execute_sql`` result the model gets: room for 100 compact rows. A
+# query without LIMIT, or on the long columns, once sent it 4 million characters.
+SQL_RESULT_MAX_CHARS = 60_000
+SQL_RESULT_TOO_LARGE = (
+    "The result is too large ({size} characters) and was dropped. Select only id, title, "
+    "composer and the columns you need, filter more, and use LIMIT 100."
+)
+
+
+async def _capped_result(
+    _ctx: RunContext[Any], call_tool: CallToolFunc, name: str, args: dict[str, Any]
+) -> ToolResult:
+    """The MCP tool's result, or advice to ask for less when it is too long."""
+    result = await call_tool(name, args)
+    size = len(str(result))
+    return result if size <= SQL_RESULT_MAX_CHARS else SQL_RESULT_TOO_LARGE.format(size=size)
+
+
+postgres_server = MCPToolset(config.MCP_URL, process_tool_call=_capped_result)
 
 
 _difficulty_map = {
@@ -272,6 +291,8 @@ def _response_for_http_error(err: ModelHTTPError, factory):
     """Map a ``ModelHTTPError`` to a user-facing response via the factory."""
     if err.status_code == 429:
         return factory("Rate limit exceeded (Quota hit)")
+    if err.status_code == 413:
+        return factory(TOO_LARGE_MSG)
     if err.status_code == 503:
         msg = (
             "The model is currently experiencing high demand. "
@@ -338,6 +359,7 @@ IMSLP_INSTRUCTIONS = """
         search_catalogue is the tool for almost every request: a composer, a title, a kind of piece, a catalogue number, a key, an instrument. "Schubert sonata" is composer "Schubert" and words "sonata".
         - Give words in the singular and as IMSLP writes them, in English or in the work's original title ("sonata", not "sonate" or "sonatas"). If nothing is found, try again with fewer or other words.
         - For works for one instrument alone (e.g. piano solo), set instrument and solo.
+        - The user's own library: each result says in "in_library" whether they already have the work. For works they don't have yet, set library to "missing"; for those they have, "owned". For a follow-up such as "the ones I don't have", repeat the earlier search with it.
         - A result marked "approximate" only looks like the request: keep an entry only if it really is what was asked, such as a misspelt name.
 
         execute_sql is only for what search_catalogue can't do, such as a range of years, counts or a random pick. It runs one PostgreSQL SELECT on public.imslp:
@@ -349,6 +371,8 @@ IMSLP_INSTRUCTIONS = """
         - year: year of composition or publication, 0 when unknown. period: Medieval, Renaissance, Baroque, Classical, Romantic, Modernist, Postmodernist, or NULL.
         - For solo works, match the whole instrumentation: lower(trim(instrumentation)) IN ('piano', 'piano solo', '1 piano').
         - Single quotes around strings, and always LIMIT 100.
+
+        get_library lists the scores the user owns, for a request that builds on them (e.g. composers they play). Its entries have no catalogue id: look works up with search_catalogue.
 
         Put in score_ids the ids of the entries that answer the request, copied from the "id" of your tools' results (never pageid, never from memory). Every entry must fit the whole request: when the user names a composer, only works by that composer. Never fill the answer with other works. If nothing matches, or a tool fails, say so and leave score_ids empty.
         Do not list the scores in your text response if you provide score_ids, as it is duplicate data.
@@ -376,12 +400,39 @@ def _is_composer(names: list[str], composer: str) -> bool:
     return all(n in own or (len(n) == 1 and any(o[0] == n for o in own)) for n in names)
 
 
+@dataclass
+class ImslpDeps:
+    """What the IMSLP agent's tools know of the user: the scores they own."""
+
+    library: list[LibraryWork] = field(default_factory=list)
+
+
+LIBRARY_MAX_LISTED = 500
+
+
+def get_library(ctx: RunContext[ImslpDeps], composer: str = "") -> str:
+    """List the scores in the user's own library.
+
+    Args:
+        composer: Only this composer's works, e.g. "Schubert".
+    """
+    names = imslp.normalize(composer).split()
+    works = [w for w in ctx.deps.library if _is_composer(names, w.composer)]
+    listed = [
+        {"title": w.title[:200], "composer": w.composer[:100], "collection": w.collection}
+        for w in works[:LIBRARY_MAX_LISTED]
+    ]
+    return json.dumps({"total": len(works), "scores": listed}, ensure_ascii=False)
+
+
 def search_catalogue(
+    ctx: RunContext[ImslpDeps],
     composer: str = "",
     words: str = "",
     instrument: str = "",
     solo: bool = False,
     period: Period | None = None,
+    library: Literal["any", "missing", "owned"] = "any",
 ) -> str:
     """Search the IMSLP catalogue, ignoring case and accents.
 
@@ -391,6 +442,7 @@ def search_catalogue(
         instrument: Only works whose scoring includes this instrument, in English, e.g. "piano".
         solo: With instrument, only works for that instrument alone.
         period: Only works of this period.
+        library: "missing" for only works the user does not have in their library, "owned" for only works they have.
     """
     names = imslp.normalize(composer).split()
     tokens = [*names, *imslp.normalize(words).split()][:12]
@@ -400,11 +452,15 @@ def search_catalogue(
         total, rows, approximate = imslp.find_works(
             session, tokens, instrument, solo, period, limit=IMSLP_SEARCH_POOL
         )
+        complete = total <= len(rows)
         if names and not approximate:
-            own = [r for r in rows if _is_composer(names, r.composer)]
-            # Beyond the pool the exact number is unknown: keep the upper bound.
-            total = len(own) if total <= len(rows) else total
-            rows = own
+            rows = [r for r in rows if _is_composer(names, r.composer)]
+        index = LibraryIndex(ctx.deps.library)
+        owned = {r.id for r in rows if index.has(r)}
+        if library != "any":
+            rows = [r for r in rows if (r.id in owned) == (library == "owned")]
+        # Beyond the pool the exact number is unknown: keep the upper bound.
+        total = len(rows) if complete else total
         works = [
             {
                 "id": r.id,
@@ -414,6 +470,7 @@ def search_catalogue(
                 "key": r.key,
                 "instrumentation": r.instrumentation[:100],
                 "year": r.year or None,
+                "in_library": r.id in owned,
             }
             for r in rows[:IMSLP_MAX_RESULTS]
         ]
@@ -426,8 +483,9 @@ def search_catalogue(
 # The server's other tools (index tuning, health...) are not for this agent.
 imslp_agent = Agent(
     output_type=ImslpResponse,
+    deps_type=ImslpDeps,
     instructions=IMSLP_INSTRUCTIONS,
-    tools=[search_catalogue],
+    tools=[search_catalogue, get_library],
     toolsets=[postgres_server.filtered(lambda _ctx, tool: tool.name == "execute_sql")],
     retries=3,
 )
@@ -444,7 +502,7 @@ UNKNOWN_IMSLP_IDS = (
 
 
 @imslp_agent.output_validator
-def _only_found_works(ctx: RunContext[object], output: ImslpResponse) -> ImslpResponse:
+def _only_found_works(ctx: RunContext[ImslpDeps], output: ImslpResponse) -> ImslpResponse:
     """Every number is some work's id, so an invented one shows an unrelated
     score: keep only ids the tools returned, after asking once to correct them."""
     found = {
@@ -467,6 +525,7 @@ async def run_imslp_agent(
     model: Model | str | None = None,
     usage: RunUsage | None = None,
     user: User | None = None,
+    library: list[LibraryWork] | None = None,
 ):
     """
     Run an agent specialized for querying the IMSLP database.
@@ -477,6 +536,7 @@ async def run_imslp_agent(
     Args:
         prompt: The user's query about the IMSLP database.
         message_history: The previous messages in the conversation.
+        library: The scores the user owns, to tell them from new works.
 
     Returns:
         A FullResponse object containing the agent's response and message history.
@@ -488,6 +548,7 @@ async def run_imslp_agent(
     try:
         res = await imslp_agent.run(
             _wrap_user_prompt(prompt, user),
+            deps=ImslpDeps(library=library or []),
             model=_model(model),
             message_history=_parse_history(message_history),
             model_settings=_model_settings(),
