@@ -33,7 +33,7 @@ from urllib.parse import quote
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement
+from sqlalchemy import ColumnElement, case
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import defer
 from sqlmodel import Session, col, delete, func, literal, or_, select, text
@@ -638,6 +638,13 @@ def _instrument_filter(stmt, instrument: str, solo: bool):
     return stmt.where(func.lower(IMSLP.instrumentation).contains(name))
 
 
+def _inside_longer_name(token: str) -> ColumnElement[int]:
+    """1 for works where the word is only part of the composer's name
+    ("schubert" in Schuberth), to list them after that composer's own."""
+    whole = (literal(" ") + IMSLP.search_text + " ").contains(f" {token} ")
+    return case((func.lower(IMSLP.composer).contains(token) & ~whole, 1), else_=0)
+
+
 def find_works(
     session: Session,
     tokens: list[str],
@@ -657,7 +664,12 @@ def find_works(
         stmt = stmt.where(IMSLP.period == period)
     # The page's raw details and file list are long and not part of a result.
     light = (defer(IMSLP.score_metadata), defer(IMSLP.pdf_urls))  # type: ignore[arg-type]
-    ordered = stmt.order_by(func.length(IMSLP.title), IMSLP.title, IMSLP.id).options(*light)
+    ordered = stmt.order_by(
+        *(_inside_longer_name(t) for t in tokens),
+        func.length(IMSLP.title),
+        IMSLP.title,
+        IMSLP.id,
+    ).options(*light)
 
     total = session.exec(select(func.count()).select_from(stmt.subquery())).one()
     rows = list(session.exec(ordered.offset(offset).limit(limit)))

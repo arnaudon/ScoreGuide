@@ -563,3 +563,10 @@ def test_search_solo(admin: TestClient, session: Session):
     assert titles(instrument="piano", solo="true") == ["Waltz A", "Waltz B", "Waltz C"]
     assert len(titles(solo="true")) == 6  # solo needs an instrument
     assert imslp.solo_forms(" Organ ") == ["organ", "organ solo", "solo organ", "1 organ"]
+
+
+def test_search_lists_the_named_composer_first(admin: TestClient, session: Session):
+    _add_work(session, "Sonata", "Schuberth, Gottlob")
+    _add_work(session, "Piano Sonata, D.960", "Schubert, Franz")
+    found = admin.get("/imslp/search", params={"q": "schubert sonata"}).json()["results"]
+    assert [r["composer"] for r in found] == ["Schubert, Franz", "Schuberth, Gottlob"]

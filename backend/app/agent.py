@@ -41,7 +41,7 @@ from app.models.metadata import (
     normalize_key,
 )
 from app.models.responses import FullResponse, ImslpFullResponse, ImslpResponse, Response
-from app.models.scores import Difficulty, Period, Score, Scores
+from app.models.scores import IMSLP, Difficulty, Period, Score, Scores
 from app.models.user import User
 from app.score_links import LibraryIndex, LibraryWork, link_scores
 
@@ -374,7 +374,7 @@ IMSLP_INSTRUCTIONS = """
 
         get_library lists the scores the user owns, for a request that builds on them (e.g. composers they play). Its entries have no catalogue id: look works up with search_catalogue.
 
-        When the user wants all works of a kind, or a list of them ("all Schubert sonatas", "Chopin nocturnes"), they expect the complete list, not a selection: search once with words that cover them all, then set all_results to true, which attaches every entry of that last search. Don't copy the ids, don't shorten the list, and don't narrow it to the user's profile or to an instrument they didn't name. Works they already own belong in it, unless they ask for the missing ones only. Give the list at once: never answer with a count or a question such as whether they would like to see it. Say how many there are; if "total" is more than the works listed, say that only the first ones are shown.
+        When the user wants all works of a kind, or a list of them ("all Schubert sonatas", "Chopin nocturnes"), they expect the complete list, not a selection: search once with words that cover them all and all_results set to true, which attaches every entry of that search. Don't copy the ids, don't shorten the list, and don't narrow it to the user's profile or to an instrument they didn't name. Works they already own belong in it, unless they ask for the missing ones only. Give the list at once: never answer with a count or a question such as whether they would like to see it. Say how many there are; if "total" is more than the works listed, say that only the first ones are shown.
         Otherwise, or when some results don't fit, put in score_ids the ids of the entries that answer the request, copied from the "id" of your tools' results (never pageid, never from memory). Every entry must fit the whole request: when the user names a composer, only works by that composer. Never fill the answer with other works. If nothing matches, or a tool fails, say so and leave score_ids empty.
         The app shows the attached works in a table with their title, key, instrumentation and year. Never list works in your text, and don't repeat their details: the table has them, exactly.
         What you remember about works is often wrong: every number, year, key and work in your text must be copied from your tools' results, for that same work. The app removes sentences that don't match them.
@@ -400,6 +400,22 @@ def _is_composer(names: list[str], composer: str) -> bool:
     Offenbach), or an initial of one."""
     own = imslp.normalize(composer).split()
     return all(n in own or (len(n) == 1 and any(o[0] == n for o in own)) for n in names)
+
+
+def _without_namesakes(words: list[str], works: list[IMSLP]) -> list[IMSLP]:
+    """The works without those of composers whose surname only contains a
+    composer named in ``words``: "Schubert" is not Schuberth, nor "Bach"
+    Offenbach. A misspelt name is nobody's surname, so it leaves out nothing."""
+    surnames = [imslp.normalize(w.composer.split(",")[0]).split() for w in works]
+    named = {t for t in words if len(t) > 3 and any(t in s for s in surnames)}
+
+    def fits(work: IMSLP, surname: list[str]) -> bool:
+        if any(name in words for name in surname):
+            return True
+        title = imslp.normalize(work.title).split()
+        return not any(t not in title and any(t in name for name in surname) for t in named)
+
+    return [w for w, surname in zip(works, surnames, strict=True) if fits(w, surname)]
 
 
 @dataclass
@@ -435,6 +451,7 @@ def search_catalogue(
     solo: bool = False,
     period: Period | None = None,
     library: Literal["any", "missing", "owned"] = "any",
+    all_results: bool = False,
 ) -> str:
     """Search the IMSLP catalogue, ignoring case and accents.
 
@@ -445,6 +462,7 @@ def search_catalogue(
         solo: With instrument, only works for that instrument alone.
         period: Only works of this period.
         library: "missing" for only works the user does not have in their library, "owned" for only works they have.
+        all_results: Attach every work this search finds to your answer, for a request for all works of a kind. Same as all_results in the answer.
     """
     names = imslp.normalize(composer).split()
     tokens = [*names, *imslp.normalize(words).split()][:12]
@@ -457,6 +475,8 @@ def search_catalogue(
         complete = total <= len(rows)
         if names and not approximate:
             rows = [r for r in rows if _is_composer(names, r.composer)]
+        elif not approximate:
+            rows = _without_namesakes(tokens, rows)
         index = LibraryIndex(ctx.deps.library)
         owned = {r.id for r in rows if index.has(r)}
         if library != "any":
@@ -524,6 +544,13 @@ NO_WORK_ATTACHED = (
     "list. Don't ask whether they want it: set all_results to true, or put the ids that fit "
     "in score_ids. If none of them fits the request, give the same answer again."
 )
+PARTIAL_LIST = (
+    "Your last search found {found} works but your answer attaches only {count} of them. If the "
+    "user wants all of them, set all_results to true instead of copying ids. If the others don't "
+    "fit the request, give the same answer again."
+)
+# Nobody picks that many by hand: it is a list, copied with gaps.
+PARTIAL_LIST_MIN = 10
 UNSUPPORTED_TEXT = (
     "These sentences give numbers, keys or works that the attached works don't have: "
     "{sentences} Give the same answer with a text that only says what the tools returned, "
@@ -539,16 +566,29 @@ def _current_run(messages: list[ModelMessage]) -> list[ModelMessage]:
     return messages[asked[-1] :] if asked else messages
 
 
+def _search_attaches_all(messages: list[ModelMessage]) -> bool:
+    """Whether the last search was made with all_results: models also set it
+    there instead of in the answer."""
+    calls = [
+        part
+        for message in messages
+        for part in message.parts
+        if isinstance(part, ToolCallPart)
+        and part.tool_name in (search_catalogue.__name__, "execute_sql")
+    ]
+    return bool(calls) and calls[-1].args_as_dict().get("all_results") is True
+
+
 def _question(messages: list[ModelMessage]) -> str:
     """The user's latest question (without the profile before it)."""
     asked = [str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)]
     return asked[-1].rpartition("<user_request>")[2] if asked else ""
 
 
-def _checked_text(ctx: RunContext[ImslpDeps], text: str, ids: list[int]) -> tuple[str, list[str]]:
+def _checked_text(
+    ctx: RunContext[ImslpDeps], text: str, works: list[IMSLP]
+) -> tuple[str, list[str]]:
     """The answer's text as far as the attached works support it, and what isn't."""
-    with Session(db.engine) as session:
-        works = imslp.works_by_ids(session, ids)
     index = LibraryIndex(ctx.deps.library)
     owned = sum(index.has(w) for w in works)
     totals = [
@@ -569,12 +609,17 @@ def _only_found_data(ctx: RunContext[ImslpDeps], output: ImslpResponse) -> Imslp
     tools returned and text the works support, after asking once to correct them."""
     results = [ids for message in ctx.messages if (ids := _result_ids(message)) is not None]
     wanted = list(output.score_ids)
-    if not wanted and not output.all_results and ctx.retry == 0:
-        # E.g. "There are 15 more. Would you like a full list?"
-        latest = [ids for m in _current_run(ctx.messages) if (ids := _result_ids(m)) is not None]
-        if latest and latest[-1]:
-            raise ModelRetry(NO_WORK_ATTACHED.format(count=len(latest[-1])))
-    if output.all_results:
+    run = _current_run(ctx.messages)
+    all_results = output.all_results or _search_attaches_all(run)
+    if not all_results and ctx.retry == 0:
+        latest = [ids for m in run if (ids := _result_ids(m)) is not None]
+        last = set(latest[-1]) if latest else set()
+        if last and not wanted:
+            # E.g. "There are 15 more. Would you like a full list?"
+            raise ModelRetry(NO_WORK_ATTACHED.format(count=len(last)))
+        if len(set(wanted)) >= PARTIAL_LIST_MIN and set(wanted) < last:
+            raise ModelRetry(PARTIAL_LIST.format(found=len(last), count=len(set(wanted))))
+    if all_results:
         if not results and ctx.retry == 0:
             raise ModelRetry("There is no search to attach: search the catalogue first.")
         wanted += results[-1] if results else []
@@ -586,7 +631,12 @@ def _only_found_data(ctx: RunContext[ImslpDeps], output: ImslpResponse) -> Imslp
     ids = [i for i in ids if i in found]
     text = output.response
     if ids:
-        text, unsupported = _checked_text(ctx, text, ids)
+        # Results of execute_sql match a name inside a longer one.
+        words = imslp.normalize(_question(ctx.messages)).split()
+        with Session(db.engine) as session:
+            works = _without_namesakes(words, imslp.works_by_ids(session, ids))
+        ids = [w.id for w in works if w.id is not None]
+        text, unsupported = _checked_text(ctx, text, works)
         if unsupported and ctx.retry == 0:
             raise ModelRetry(UNSUPPORTED_TEXT.format(sentences=" / ".join(unsupported)[:2000]))
     return output.model_copy(update={"score_ids": ids, "response": text})
