@@ -726,3 +726,79 @@ async def test_imslp_agent_text_matches_the_works(session, monkeypatch):
         result = await agent.run_imslp_agent("toutes", model=FunctionModel(answer))
     assert result.response.response == "Voici les 2 sonates."
     assert len(answers) == 2 and "D.575" in str(answers[1].content)
+
+
+def test_without_namesakes():
+    """ "Schubert" leaves out Schuberth, unless they are asked for too."""
+
+    def kept(question, *works):
+        rows = [IMSLP(title=t, composer=c, permlink="") for t, c in works]
+        return [w.composer for w in agent._without_namesakes(normalize(question).split(), rows)]
+
+    franz, gottlob = ("Sonata, D.960", "Schubert, Franz"), ("Sonata, Op.1", "Schuberth, Gottlob")
+    homage = ("Variations on a Theme by Schubert", "Schuberth, Carl")
+    assert kept("Schubert sonata", gottlob, franz, homage) == [franz[1], homage[1]]
+    assert kept("Schubert and Schuberth", gottlob, franz) == [gottlob[1], franz[1]]
+    assert kept("Shubert sonata", gottlob, franz) == [gottlob[1], franz[1]]  # misspelt
+    assert kept("Schubert", gottlob) == [gottlob[1]]  # nothing closer
+
+
+@pytest.mark.asyncio
+async def test_imslp_agent_search_with_all_results(session, monkeypatch):
+    """all_results given to the search counts as the answer's (it used to fail),
+    and a composer whose name contains the one asked for is left out."""
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    ids = _imslp_works(session, monkeypatch)
+    other = IMSLP(title="Sonata, Op.1", composer="Schuberth, Gottlob", permlink="g")
+    other.search_text = normalize(f"{other.title} {other.composer}")
+    session.add(other)
+    session.commit()
+    args = {"words": "schubert sonata", "all_results": True}
+
+    def answer(messages, info: AgentInfo):
+        if len(messages) == 1:
+            return ModelResponse(parts=[ToolCallPart("search_catalogue", args)])
+        output = {"response": "Here.", "score_ids": [ids["Piano Sonata, D.960"]]}
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, output)])
+
+    with agent.imslp_agent.override(toolsets=[]):
+        result = await agent.run_imslp_agent("Schubert sonata", model=FunctionModel(answer))
+    assert set(result.response.score_ids) == {
+        ids["Piano Sonata, D.960"],
+        ids["Arpeggione Sonata, D.821"],
+        ids["Sonata on a Theme by Schubert"],
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrects", [True, False])
+async def test_imslp_agent_list_with_gaps(session, monkeypatch, corrects):
+    """A long list copied with gaps is sent back once."""
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    _imslp_works(session, monkeypatch)
+    works = [
+        IMSLP(title=f"Etude {n}", composer="Czerny, Carl", permlink="", search_text="etude czerny")
+        for n in range(12)
+    ]
+    session.add_all(works)
+    session.commit()
+    copied = [w.id for w in works[:10]]
+    answers = []
+
+    def answer(messages, info: AgentInfo):
+        if len(messages) == 1:
+            return ModelResponse(parts=[ToolCallPart("search_catalogue", {"composer": "Czerny"})])
+        output = {"response": "Here.", "score_ids": copied}
+        if answers and corrects:
+            output = {"response": "Here.", "all_results": True}
+        answers.append(output)
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, output)])
+
+    with agent.imslp_agent.override(toolsets=[]):
+        result = await agent.run_imslp_agent("Czerny etudes", model=FunctionModel(answer))
+    assert len(answers) == 2
+    assert len(result.response.score_ids) == (12 if corrects else 10)

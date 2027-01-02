@@ -65,6 +65,16 @@ const WORKS = ['Gymnopédies', 'Gnossiennes'].map((title, i) => ({
 	permlink: '',
 	in_library: false
 }));
+// What the IMSLP assistant attaches: long titles, told apart by their end.
+const SONATAS = ['Piano Sonata in F-sharp minor, D.571', 'Piano Sonata in B-flat major, D.960'].map(
+	(title, i) => ({
+		...WORKS[0],
+		id: 52 + i,
+		title,
+		composer: 'Schubert, Franz',
+		year: 1817 + i
+	})
+);
 const AI_MS = 1500;
 
 async function jsonBody(req) {
@@ -115,8 +125,16 @@ const server = createServer(async (req, res) => {
 		return json(
 			res,
 			200,
-			WORKS.filter((w) => ids.includes(w.id))
+			[...WORKS, ...SONATAS].filter((w) => ids.includes(w.id))
 		);
+	}
+	if (url.pathname === '/imslp_agent' && req.method === 'POST') {
+		req.resume();
+		const score_ids = SONATAS.map((w) => w.id);
+		return json(res, 200, {
+			response: { response: 'Two sonatas.', score_ids },
+			message_history: []
+		});
 	}
 	if (url.pathname === '/pdf' && req.method === 'POST') {
 		req.resume();

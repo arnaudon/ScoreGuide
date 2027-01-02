@@ -277,6 +277,15 @@
 		}
 	];
 
+	// Titles wrap instead of being cut: the catalogue number is at their end.
+	// Phones drop the instrumentation (it is in the work's details) to fit them.
+	const imslpCellClass: Record<string, string> = {
+		composer: 'whitespace-normal',
+		title: 'w-full min-w-32 whitespace-normal wrap-break-word',
+		instrumentation: 'hidden max-w-[12rem] whitespace-normal sm:table-cell',
+		year: 'tabular-nums'
+	};
+
 	let imslpScores = $state<IMSLPScore[]>([]);
 	function onImslpResult(data: Record<string, unknown>) {
 		const res = (data.agent_results ?? {}) as Record<string, unknown>;
@@ -920,7 +929,7 @@
 																{#each imslpTable.getHeaderGroups() as headerGroup (headerGroup.id)}
 																	<Table.Row>
 																		{#each headerGroup.headers as header (header.id)}
-																			<Table.Head>
+																			<Table.Head class={imslpCellClass[header.column.id]}>
 																				{#if !header.isPlaceholder}
 																					<FlexRender {header} />
 																				{/if}
@@ -944,9 +953,7 @@
 																		}}
 																	>
 																		{#each row.getAllCells() as cell (cell.id)}
-																			<Table.Cell
-																				class="max-w-[120px] truncate sm:max-w-[150px] md:max-w-[200px]"
-																			>
+																			<Table.Cell class={imslpCellClass[cell.column.id]}>
 																				<FlexRender {cell} />
 																			</Table.Cell>
 																		{/each}
