@@ -10,9 +10,10 @@ the answer's only number.
 
 import re
 import unicodedata
+from dataclasses import dataclass
 
 from app.models.responses import Response
-from app.models.scores import Score, Scores
+from app.models.scores import IMSLP, Score, Scores
 
 MAX_LINKED = 20
 # Catalogues tied to one composer: a number alone identifies the piece.
@@ -39,7 +40,7 @@ def catalogue_numbers(text: str) -> set[tuple[str, str, str | None]]:
     return found
 
 
-def _surname(score: Score) -> str:
+def _surname(score: "Score | IMSLP | LibraryWork") -> str:
     words = normalize(score.composer).split()
     # "Mozart, Wolfgang Amadeus" or "Wolfgang Amadeus Mozart".
     if "," in score.composer:
@@ -81,3 +82,55 @@ def link_scores(response: Response, scores: Scores) -> Response:
         elif found:
             score_ids = found
     return response.model_copy(update={"score_id": score_id, "score_ids": score_ids or None})
+
+
+@dataclass(frozen=True)
+class LibraryWork:
+    """A score of the user's library, as far as telling which work it is needs."""
+
+    title: str
+    composer: str
+    imslp_id: int | None = None
+    collection: bool = False
+
+
+def _initials(work: "IMSLP | LibraryWork") -> set[str]:
+    """Initials of the composer's names other than the surname."""
+    surname = _surname(work)
+    return {w[0] for w in normalize(work.composer).split() if w != surname}
+
+
+def _same_person(a: set[str], b: set[str]) -> bool:
+    """Of two composers sharing a surname: Richard Strauss is not Johann Strauss."""
+    return not a or not b or bool(a & b)
+
+
+class LibraryIndex:
+    """Tells whether the user owns a catalogue entry: linked to it by id, or the
+    same composer's work by catalogue number or full title."""
+
+    def __init__(self, library: list[LibraryWork]):
+        self._ids = {w.imslp_id for w in library if w.imslp_id is not None}
+        self._works: dict[str, list[LibraryWork]] = {}
+        for work in library:
+            if surname := _surname(work):
+                self._works.setdefault(surname, []).append(work)
+
+    def has(self, entry: IMSLP) -> bool:
+        """Whether the library holds this catalogue entry."""
+        if entry.id in self._ids:
+            return True
+        works = self._works.get(_surname(entry))
+        if not works:
+            return False
+        title, initials = normalize(entry.title), _initials(entry)
+        numbers = catalogue_numbers(f"{title} | {normalize(entry.catalogue)}")
+        for work in works:
+            own = normalize(work.title)
+            # "Op. 28 No. 4" alone is not the entry "Preludes, Op. 28": the
+            # sub-number has to match too.
+            if (own == title or numbers & catalogue_numbers(own)) and _same_person(
+                initials, _initials(work)
+            ):
+                return True
+        return False

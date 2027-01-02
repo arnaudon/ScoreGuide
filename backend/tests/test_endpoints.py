@@ -365,7 +365,7 @@ def test_imslp_agent_logs_usage(
     client: TestClient, session, test_user: User, monkeypatch: pytest.MonkeyPatch
 ):
     async def fake_run_imslp_agent(
-        _prompt, message_history=None, model=None, usage=None, user=None
+        _prompt, message_history=None, model=None, usage=None, user=None, library=None
     ):
         _spend(usage)
         return ImslpFullResponse(

@@ -14,6 +14,7 @@ from app.imslp import normalize
 from app.models.responses import FullResponse, ImslpResponse, Response
 from app.models.scores import IMSLP, Difficulty, Score, Scores
 from app.models.user import User
+from app.score_links import LibraryWork
 
 
 @pytest.mark.asyncio
@@ -271,6 +272,7 @@ async def test_run_imslp_agent_history_parsing(monkeypatch):
     await agent.run_imslp_agent("prompt", message_history="invalid_history")
     mock_agent_run.assert_called_with(
         "<user_request>\nprompt\n</user_request>",
+        deps=agent.ImslpDeps(),
         model="test",
         message_history=None,
         model_settings=agent._model_settings(),
@@ -538,8 +540,10 @@ def test_search_catalogue(session, monkeypatch):
     """A composer's name only finds their own works, in any order and case."""
     ids = _imslp_works(session, monkeypatch)
 
+    ctx = MagicMock(deps=agent.ImslpDeps())
+
     def search(**kwargs):
-        found = json.loads(agent.search_catalogue(**kwargs))
+        found = json.loads(agent.search_catalogue(ctx, **kwargs))
         assert found["total"] == len(found["works"]) and not found["approximate"]
         return {w["id"] for w in found["works"]}
 
@@ -552,7 +556,7 @@ def test_search_catalogue(session, monkeypatch):
     assert search(composer="F. Schubert", words="sonata") == schubert
     assert search(composer="Bach", words="sonata") == set()  # not Offenbach
     assert search(composer="Debussy", words="sonata") == set()
-    assert "Give a composer" in agent.search_catalogue(composer=" ;")
+    assert "Give a composer" in agent.search_catalogue(ctx, composer=" ;")
 
 
 @pytest.mark.asyncio
@@ -587,3 +591,48 @@ def test_imslp_result_ids_from_sql():
     """``execute_sql`` returns the rows as Python's repr; pageid is not an id."""
     rows = "[{'id': 20001, 'title': 'Sonata', 'pageid': 90001}, {'id': 7}]"
     assert agent._RESULT_ID_RE.findall(rows) == ["20001", "7"]
+
+
+def test_search_catalogue_knows_the_library(session, monkeypatch):
+    """Owned works are marked, and can be left out or asked for."""
+    ids = _imslp_works(session, monkeypatch)
+    library = [
+        LibraryWork("Sonata in B-flat D. 960", "Franz Schubert"),
+        LibraryWork("My first sonata", "L. v. Beethoven", imslp_id=ids["Piano Sonata No.1"]),
+    ]
+    ctx = MagicMock(deps=agent.ImslpDeps(library=library))
+
+    def search(**kwargs):
+        found = json.loads(agent.search_catalogue(ctx, words="sonata", **kwargs))
+        return {w["id"]: w["in_library"] for w in found["works"]}
+
+    d960, d821 = ids["Piano Sonata, D.960"], ids["Arpeggione Sonata, D.821"]
+    assert search(composer="Schubert") == {d960: True, d821: False}
+    assert search(composer="Schubert", library="missing") == {d821: False}
+    assert search(library="owned") == {d960: True, ids["Piano Sonata No.1"]: True}
+
+    listed = json.loads(agent.get_library(ctx, composer="Schubert"))
+    assert listed["total"] == 1
+    assert listed["scores"][0]["title"] == "Sonata in B-flat D. 960"
+    assert json.loads(agent.get_library(ctx))["total"] == 2
+    # Library entries must never pass for catalogue ids.
+    assert not agent._RESULT_ID_RE.search(agent.get_library(ctx))
+
+
+@pytest.mark.asyncio
+async def test_sql_results_are_capped():
+    """A result too long for the model is replaced by advice to ask for less."""
+    call = AsyncMock(return_value="[{'id': 1}]")
+    assert await agent._capped_result(MagicMock(), call, "execute_sql", {}) == "[{'id': 1}]"
+    call.return_value = "x" * (agent.SQL_RESULT_MAX_CHARS + 1)
+    answer = await agent._capped_result(MagicMock(), call, "execute_sql", {})
+    assert "too large" in answer and len(answer) < 300
+
+
+@pytest.mark.asyncio
+async def test_run_imslp_agent_request_too_large(monkeypatch):
+    """A conversation over the model's limit says so, not "An HTTP error occurred"."""
+    fake = MagicMock(run=AsyncMock(side_effect=ModelHTTPError(413, "m")))
+    monkeypatch.setattr(agent, "imslp_agent", fake)
+    result = await agent.run_imslp_agent("prompt")
+    assert result.response.response == agent.TOO_LARGE_MSG
