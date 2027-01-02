@@ -636,3 +636,35 @@ async def test_run_imslp_agent_request_too_large(monkeypatch):
     monkeypatch.setattr(agent, "imslp_agent", fake)
     result = await agent.run_imslp_agent("prompt")
     assert result.response.response == agent.TOO_LARGE_MSG
+
+
+@pytest.mark.asyncio
+async def test_imslp_agent_attaches_all_results(session, monkeypatch):
+    """ "All the Schubert sonatas" attaches the whole last search, not copied ids."""
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    ids = _imslp_works(session, monkeypatch)
+    calls = [
+        ("search_catalogue", {"composer": "Beethoven"}),
+        ("search_catalogue", {"composer": "Schubert", "words": "sonata"}),
+        ("get_library", {}),
+    ]
+    searches = True
+
+    def answer(messages, info: AgentInfo):
+        step = sum(isinstance(m, ModelResponse) for m in messages)
+        if searches and step < len(calls):
+            return ModelResponse(parts=[ToolCallPart(*calls[step])])
+        output = {"response": "Here.", "all_results": True}
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, output)])
+
+    with agent.imslp_agent.override(toolsets=[]):
+        result = await agent.run_imslp_agent("all Schubert sonatas", model=FunctionModel(answer))
+        assert set(result.response.score_ids) == {
+            ids["Piano Sonata, D.960"],
+            ids["Arpeggione Sonata, D.821"],
+        }
+        searches = False  # without any search there is nothing to attach
+        result = await agent.run_imslp_agent("all Schubert sonatas", model=FunctionModel(answer))
+        assert result.response.score_ids == []

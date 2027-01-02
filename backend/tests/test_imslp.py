@@ -448,8 +448,8 @@ def test_search(admin: TestClient, session: Session, test_scores):
 def test_get_by_ids(admin: TestClient, session: Session):
     a = _add_work(session, "T1", "C1")
     b = _add_work(session, "T2", "C2")
-    data = admin.get("/imslp/scores_by_ids", params={"score_ids": f"[{a.id}, {b.id}]"}).json()
-    assert [d["title"] for d in data] == ["T1", "T2"]
+    data = admin.get("/imslp/scores_by_ids", params={"score_ids": f"[{b.id}, {a.id}, 99]"}).json()
+    assert [d["title"] for d in data] == ["T2", "T1"]  # the order asked
 
 
 @pytest.mark.parametrize(

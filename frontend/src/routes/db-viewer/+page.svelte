@@ -236,7 +236,7 @@
 		}
 	};
 
-	let imslpPagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
+	let imslpPagination = $state<PaginationState>({ pageIndex: 0, pageSize: 20 });
 	let imslpSorting = $state<SortingState>([]);
 	let imslpColumnFilters = $state<ColumnFiltersState>([]);
 
@@ -282,6 +282,7 @@
 		const res = (data.agent_results ?? {}) as Record<string, unknown>;
 		const scores = (res.scores as IMSLPScore[] | undefined) ?? [];
 		imslpScores = scores;
+		imslpPagination = { ...imslpPagination, pageIndex: 0 };
 		return {
 			question: String(data.question ?? ''),
 			answer: {
