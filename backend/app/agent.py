@@ -510,7 +510,7 @@ def search_catalogue(
 IMSLP_ANSWER_STEPS = 3
 
 
-def _steps_left(ctx: RunContext[ImslpDeps]) -> bool:
+def _steps_left(ctx: RunContext[Any]) -> bool:
     """Whether the agent may still search. Without this, a run that keeps
     searching ends at the request limit with an error instead of an answer."""
     return ctx.run_step <= config.AI_REQUEST_LIMIT - IMSLP_ANSWER_STEPS
