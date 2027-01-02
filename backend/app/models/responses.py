@@ -27,7 +27,13 @@ class ImslpResponse(BaseModel):
     """Response model for IMSLP agent."""
 
     response: str
-    score_ids: list[int]
+    score_ids: list[int] = Field(
+        default_factory=list, description="Ids of the chosen entries, when not all of them."
+    )
+    all_results: bool = Field(
+        default=False,
+        description="True to attach every entry of your last search, without listing the ids.",
+    )
 
 
 class ImslpFullResponse(BaseModel):

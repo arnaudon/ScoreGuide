@@ -784,7 +784,7 @@ def get_files(
 
 @router.get("/scores_by_ids", dependencies=[Depends(get_current_user)])
 def get_by_ids(score_ids: str, session: Session = Depends(get_session)):
-    """Get scores by ids."""
+    """Get scores by ids, in the order asked."""
     detail = "score_ids must be a JSON array of at most 500 integers"
     try:
         ids = json.loads(score_ids)
@@ -797,4 +797,5 @@ def get_by_ids(score_ids: str, session: Session = Depends(get_session)):
     ):
         raise HTTPException(status_code=422, detail=detail)
 
-    return session.exec(select(IMSLP).where(col(IMSLP.id).in_(ids))).all()
+    rows = {r.id: r for r in session.exec(select(IMSLP).where(col(IMSLP.id).in_(ids)))}
+    return [rows[i] for i in dict.fromkeys(ids) if i in rows]
