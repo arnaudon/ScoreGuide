@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal, get_args
 
 import httpx
 from dotenv import load_dotenv
-from pydantic import BaseModel, BeforeValidator, Field, TypeAdapter, WithJsonSchema
+from pydantic import AliasChoices, BaseModel, BeforeValidator, Field, TypeAdapter, WithJsonSchema
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.common_tools.duckduckgo import DDGS, DuckDuckGoResult, DuckDuckGoSearchTool
 from pydantic_ai.exceptions import ModelHTTPError, OutputTokenLimitExceeded, UsageLimitExceeded
@@ -26,7 +26,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
-from pydantic_ai.tools import ToolDefinition
+from pydantic_ai.tools import Tool, ToolDefinition
 from pydantic_ai.usage import RunUsage, UsageLimits
 from sqlmodel import Session
 
@@ -447,7 +447,10 @@ def search_catalogue(
     ctx: RunContext[ImslpDeps],
     composer: str = "",
     words: str = "",
-    instrument: str = "",
+    # Models also name it as the results do.
+    instrument: Annotated[
+        str, Field(validation_alias=AliasChoices("instrument", "instrumentation"))
+    ] = "",
     solo: bool = False,
     period: Period | None = None,
     library: Literal["any", "missing", "owned"] = "any",
@@ -503,14 +506,32 @@ def search_catalogue(
     return json.dumps(found, ensure_ascii=False)
 
 
+# Model calls kept for the answer and its corrections.
+IMSLP_ANSWER_STEPS = 3
+
+
+def _steps_left(ctx: RunContext[Any]) -> bool:
+    """Whether the agent may still search. Without this, a run that keeps
+    searching ends at the request limit with an error instead of an answer."""
+    return ctx.run_step <= config.AI_REQUEST_LIMIT - IMSLP_ANSWER_STEPS
+
+
+def _while_steps_left(
+    ctx: RunContext[ImslpDeps], tool_def: ToolDefinition
+) -> ToolDefinition | None:
+    return tool_def if _steps_left(ctx) else None
+
+
 # The only agent with SQL: read-only role, restricted MCP server (see CLAUDE.md).
 # The server's other tools (index tuning, health...) are not for this agent.
 imslp_agent = Agent(
     output_type=ImslpResponse,
     deps_type=ImslpDeps,
     instructions=IMSLP_INSTRUCTIONS,
-    tools=[search_catalogue, get_library],
-    toolsets=[postgres_server.filtered(lambda _ctx, tool: tool.name == "execute_sql")],
+    tools=[Tool(t, prepare=_while_steps_left) for t in (search_catalogue, get_library)],
+    toolsets=[
+        postgres_server.filtered(lambda ctx, tool: tool.name == "execute_sql" and _steps_left(ctx))
+    ],
     retries=3,
 )
 
